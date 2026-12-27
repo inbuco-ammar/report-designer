@@ -174,6 +174,70 @@ public class ApiTests(Host host) : IClassFixture<Host>
     }
 
     [Fact]
+    public async Task One_invoice_can_have_its_own_design()
+    {
+        var c = await host.As("noor");
+        async Task<JsonNode> Row(long id) => JsonNode.Parse(await c.GetStringAsync(Invoices))!.AsArray().First(r => r!["document"]!["id"]!.GetValue<long>() == id)!;
+        Task<HttpResponseMessage> Choose(long invoice, string source, long design) => c.PutAsJsonAsync($"{Invoices}/{invoice}/design", new { source, designId = design });
+        var (id, revision) = await CreatePublished(c, Tenant, Design("SALES_INVOICE", Text("only-for-five")));
+
+        (await Choose(5, "TENANT", id)).EnsureSuccessStatusCode();
+        Assert.Contains("only-for-five", await c.GetStringAsync($"{Invoices}/5/pdf"));
+        Assert.DoesNotContain("only-for-five", await c.GetStringAsync($"{Invoices}/6/pdf"));
+        Assert.Equal(id, (await Row(5))["design"]!["designId"]!.GetValue<long>());
+        Assert.Null((await Row(6))["design"]);
+
+        // The usual design may change, this invoice keeps its own, and it follows what the tenant publishes.
+        await Ok(c.PutAsJsonAsync($"{Tenant}/choices/SALES_INVOICE", new { source = "GLOBAL", designId = 2 }));
+        var saved = await Ok(c.PutAsJsonAsync($"{Tenant}/designs/{id}", new { nameAr = "x", nameEn = "x", content = Design("SALES_INVOICE", Text("better-five")), revision }));
+        var published = await Ok(c.PostAsJsonAsync($"{Tenant}/designs/{id}/publish", new { revision = saved["revision"]!.GetValue<int>() }));
+        Assert.Contains("better-five", await c.GetStringAsync($"{Invoices}/5/pdf"));
+        var archive = new { revision = published["revision"]!.GetValue<int>() };
+        await Fails(c.PostAsJsonAsync($"{Tenant}/designs/{id}/archive", archive), HttpStatusCode.Conflict, "DESIGN_IN_USE");
+
+        // Back to the usual one, twice, and then issued with its own.
+        (await c.DeleteAsync($"{Invoices}/5/design")).EnsureSuccessStatusCode();
+        (await c.DeleteAsync($"{Invoices}/5/design")).EnsureSuccessStatusCode();
+        Assert.DoesNotContain("better-five", await c.GetStringAsync($"{Invoices}/5/pdf"));
+        (await Choose(5, "TENANT", id)).EnsureSuccessStatusCode();
+        (await c.PostAsync($"{Invoices}/5/issue", null)).EnsureSuccessStatusCode();
+        await Fails(Choose(5, "GLOBAL", 1), HttpStatusCode.Conflict, "ALREADY_ISSUED");
+        await Fails(c.DeleteAsync($"{Invoices}/5/design"), HttpStatusCode.Conflict, "ALREADY_ISSUED");
+        await Ok(c.PostAsJsonAsync($"{Tenant}/designs/{id}/archive", archive));
+        Assert.Contains("better-five", await c.GetStringAsync($"{Invoices}/5/pdf"));
+        Assert.Equal(2, (await Row(5))["design"]!["version"]!.GetValue<int>());
+    }
+
+    [Fact]
+    public async Task An_invoice_takes_only_published_invoice_designs()
+    {
+        var c = await host.As("acme");
+        Task<HttpResponseMessage> Choose(long invoice, string source, long design) => c.PutAsJsonAsync($"{Invoices}/{invoice}/design", new { source, designId = design });
+        var draft = (await Ok(c.PostAsJsonAsync($"{Tenant}/designs", New(Design("SALES_INVOICE")))))["id"]!.GetValue<long>();
+        await Fails(Choose(7, "TENANT", draft), HttpStatusCode.Conflict, "DESIGN_NOT_PUBLISHED");
+        await Fails(Choose(7, "GLOBAL", 3), HttpStatusCode.NotFound, "NOT_FOUND");
+        await Fails(Choose(7, "OTHER", 1), HttpStatusCode.BadRequest, "VALIDATION_FAILED");
+        await Fails(Choose(99999, "GLOBAL", 1), HttpStatusCode.NotFound, "NOT_FOUND");
+    }
+
+    [Fact]
+    public async Task An_invoice_keeps_its_general_version_until_a_newer_one_is_taken()
+    {
+        var (admin, c) = (await host.As("admin"), await host.As("acme"));
+        async Task<JsonNode> Row() => JsonNode.Parse(await c.GetStringAsync(Invoices))!.AsArray().First(r => r!["document"]!["id"]!.GetValue<long>() == 8)!["design"]!;
+        var (id, revision) = await CreatePublished(admin, Platform, Design("SALES_INVOICE", Text("eight-one")));
+        (await c.PutAsJsonAsync($"{Invoices}/8/design", new { source = "GLOBAL", designId = id })).EnsureSuccessStatusCode();
+        var saved = await Ok(admin.PutAsJsonAsync($"{Platform}/designs/{id}", new { nameAr = "x", nameEn = "x", content = Design("SALES_INVOICE", Text("eight-two")), revision }));
+        await Ok(admin.PostAsJsonAsync($"{Platform}/designs/{id}/publish", new { revision = saved["revision"]!.GetValue<int>() }));
+
+        Assert.Contains("eight-one", await c.GetStringAsync($"{Invoices}/8/pdf"));
+        Assert.Equal(2, (await Row())["newerVersion"]!.GetValue<int>());
+        (await c.PutAsJsonAsync($"{Invoices}/8/design", new { source = "GLOBAL", designId = id })).EnsureSuccessStatusCode();
+        Assert.Contains("eight-two", await c.GetStringAsync($"{Invoices}/8/pdf"));
+        Assert.Null((await Row())["newerVersion"]);
+    }
+
+    [Fact]
     public async Task Two_editors_cannot_overwrite_each_other()
     {
         var c = await host.As("acme");

@@ -20,6 +20,7 @@ Already there: logo position and size, main colour, text, background and border 
   - **Hidden fields.** The admin page "Fields for tenants" hides a field of a document type, a column inside a list, or a field of a report source from all tenants. It is gone from the tenant's field list and from the data sent to the designer, and the server refuses new use of it. A design that already uses it (its draft, its published version, or the general design it was copied from) keeps it, so nothing in use loses a value. General designs may use hidden fields. Table `PRINT_HIDDEN_FIELD` in the platform schema; code: `HiddenFields.cs`, `FieldAccess.cs`.
   - **Locks.** In a general design the admin locks single elements, the page settings, or both. A tenant's copy cannot change, move or remove them, or change the dataset, parameters and calculated fields that they read. The server compares each save with the version that was copied. Code: `DesignLocks.cs`, `tree.ts`.
   - **Limits.** Locks hold for copies only: a tenant can still design from blank. A lock added later does not reach copies made earlier. Hiding is for all tenants together, not for one.
+- [x] 6. **A design for one invoice.** Added on 27 December 2026 at the user's request. The invoices page has a list next to each invoice: the usual design, the tenant's own published invoice designs, or a general one. The choice is pinned to a version like the usual one: the tenant's own design follows each publish, and a general design offers its newer version in the list. An issued invoice cannot change. A design cannot be archived while an invoice that is not issued uses it. Table `PRINT_DOCUMENT_DESIGN` in the tenant schema.
 
 ## 1. Decisions
 
@@ -35,6 +36,7 @@ Already there: logo position and size, main colour, text, background and border 
 | Platform admin | Design general invoices and reports with sample data, publish versions, archive |
 | Platform admin | Hide fields from tenants, and lock parts of a general design |
 | Tenant | Use a general design with its own logo and colours, copy and edit it, or design from blank |
+| Tenant | Choose another design for a single invoice |
 | Tenant | Run reports on its own data, on screen or as PDF |
 | Tenant | Add its own fields to invoices, and issue an invoice so that its PDF never changes |
 

@@ -56,6 +56,17 @@ public sealed class PrintDesignChoice
     public DateTime UpdatedAt { get; set; }
 }
 
+/// <summary>The design of one document, instead of the tenant's usual one. Also pinned to one version.</summary>
+public sealed class PrintDocumentDesign
+{
+    public required string DocumentType { get; set; }
+    public long DocumentId { get; set; }
+    public required string Source { get; set; }
+    public long DesignId { get; set; }
+    public int Version { get; set; }
+    public DateTime UpdatedAt { get; set; }
+}
+
 /// <summary>Only in the platform schema: a field that tenants cannot choose. See <see cref="HiddenFields"/>.</summary>
 public sealed class PrintHiddenField
 {

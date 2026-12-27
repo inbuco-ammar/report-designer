@@ -132,25 +132,26 @@ export function DocumentsPage() {
   const queries = useQueryClient()
   const rows = useQuery({ queryKey: ['documents', TYPE], queryFn: () => tenantApi.documents(TYPE) })
   const custom = useQuery({ queryKey: ['custom-fields'], queryFn: tenantApi.customFields })
+  const options = useDesignOptions()
   const [show, setShow] = useState<DocumentRow | null>(null)
   const [extra, setExtra] = useState<DocumentRow | null>(null)
   const issue = useMutation({ mutationFn: (id: number) => tenantApi.issue(TYPE, id), onError: fail, onSettled: () => queries.invalidateQueries({ queryKey: ['documents'] }) })
   return (
     <>
       <PageHead title={t('documents')} hint={t('documentsHint')} />
-      <p className="mb-3 text-sm text-muted">{t('issueNote')}</p>
+      <p className="mb-3 text-sm text-muted">{t('designNote')} {t('issueNote')}</p>
       <Card className="overflow-x-auto">
         <table className="w-full whitespace-nowrap text-sm">
-          <thead><tr className="border-b border-line text-muted">{(['number', 'date', 'party', 'total'] as Key[]).map((k) => <th key={k} className="px-4 py-3 text-start font-medium">{t(k)}</th>)}<th /><th /></tr></thead>
+          <thead><tr className="border-b border-line text-muted">{(['number', 'date', 'party', 'total'] as Key[]).map((k) => <th key={k} className="px-3 py-3 text-start font-medium">{t(k)}</th>)}<th className="px-3 py-3 text-start font-medium">{t('documentDesign')}</th><th /></tr></thead>
           <tbody>
             {rows.data?.map((r) => {
               const d = r.document
               return (
                 <tr key={d.id} className="border-b border-line last:border-0">
-                  <td className="px-4 py-2.5 font-medium"><bdi>{d.number}</bdi></td><td className="px-4">{format(d.date, 'date', uiLang())}</td><td className="px-4">{uiLang() === 'en' ? d.partyEn : d.partyAr}</td>
-                  <td className="px-4 tabular-nums">{format(d.total, 'currency', uiLang(), d.currency)}</td>
-                  <td className="px-4"><Badge tone={r.issuedAt ? 'good' : 'gray'}>{t(r.issuedAt ? 'issued' : 'notIssued')}</Badge></td>
-                  <td className="px-4"><div className="flex justify-end gap-1">
+                  <td className="px-3 py-2.5 font-medium"><bdi>{d.number}</bdi></td><td className="px-3">{format(d.date, 'date', uiLang())}</td><td className="px-3">{uiLang() === 'en' ? d.partyEn : d.partyAr}</td>
+                  <td className="px-3 tabular-nums">{format(d.total, 'currency', uiLang(), d.currency)}</td>
+                  <td className="px-3 py-1.5">{r.issuedAt ? <><Badge tone="good">{t('issued')}</Badge>{r.design && <span className="ms-2 text-muted">{nameOf(r.design)} · {r.design.version}</span>}</> : <DesignSelect row={r} options={options} />}</td>
+                  <td className="px-3"><div className="flex justify-end gap-1">
                     {!r.issuedAt && !!custom.data?.length && <IconButton label={`${t('extraData')}: ${d.number}`} onClick={() => setExtra(r)}><SquarePen size={16} /></IconButton>}
                     {!r.issuedAt && <IconButton label={`${t('issue')}: ${d.number}`} disabled={issue.isPending} onClick={() => issue.mutate(d.id)}><FileCheck2 size={16} /></IconButton>}
                     <IconButton label={`PDF: ${d.number}`} onClick={() => setShow(r)}><Eye size={16} /></IconButton>
@@ -164,6 +165,46 @@ export function DocumentsPage() {
       {show && <PdfModal name={show.document.number} onClose={() => setShow(null)} onError={(e) => { setShow(null); fail(e) }} load={() => tenantApi.documentPdf(TYPE, show.document.id)} />}
       {extra && <ExtraData row={extra} onClose={() => setExtra(null)} />}
     </>
+  )
+}
+
+type Option = { value: string; label: string }
+
+/** What an invoice can use: the tenant's own published designs, the general ones, and the usual one for all invoices. */
+function useDesignOptions() {
+  const own = useQuery({ queryKey: ['designs', 'tenant'], queryFn: api.list })
+  const gallery = useQuery({ queryKey: ['gallery'], queryFn: tenantApi.gallery })
+  const choices = useQuery({ queryKey: ['choices'], queryFn: tenantApi.choices })
+  const usual = choices.data?.find((c) => c.documentType === TYPE)
+  return {
+    usual: usual ? t('usualDesign', { name: nameOf(usual) }) : t('noUsualDesign'),
+    own: (own.data ?? []).filter((d) => d.documentType === TYPE && d.status === 'PUBLISHED').map((d): Option => ({ value: `TENANT:${d.id}`, label: nameOf(d) })),
+    general: (gallery.data ?? []).filter((g) => g.documentType === TYPE).map((g): Option => ({ value: `GLOBAL:${g.id}`, label: nameOf(g) })),
+  }
+}
+
+function DesignSelect({ row, options }: { row: DocumentRow; options: ReturnType<typeof useDesignOptions> }) {
+  const queries = useQueryClient()
+  const choose = useMutation({
+    mutationFn: (value: string) => {
+      const [source, id] = value.split(':')
+      return tenantApi.chooseFor(TYPE, row.document.id, value ? { source: source as 'GLOBAL' | 'TENANT', designId: Number(id) } : null)
+    },
+    onError: fail, onSettled: () => queries.invalidateQueries({ queryKey: ['documents'] }),
+  })
+  const d = row.design
+  const current = d ? `${d.source}:${d.designId}` : ''
+  const group = (label: string, items: Option[]) => items.length > 0 && <optgroup label={label}>{items.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}</optgroup>
+  return (
+    <Select className="h-9 min-w-40 py-0!" aria-label={t('designFor', { n: row.document.number })} disabled={choose.isPending} value={choose.isPending ? choose.variables : current} onChange={(e) => choose.mutate(e.target.value)}>
+      <option value="">{options.usual}</option>
+      {/* An archived design stays with the invoices that have it, but is no longer in the lists. */}
+      {d && ![...options.own, ...options.general].some((o) => o.value === current) && <option value={current}>{nameOf(d)}</option>}
+      {/* Choosing the same design again takes its newest version. */}
+      {d?.newerVersion && <option value={`${current}:${d.newerVersion}`}>{nameOf(d)} · {t('newer', { n: d.newerVersion })}</option>}
+      {group(t('myDesigns'), options.own)}
+      {group(t('generalDesigns'), options.general)}
+    </Select>
   )
 }
 

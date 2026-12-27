@@ -9,7 +9,7 @@ const S = {
   // Errors
   'error.VALIDATION_FAILED': ['في التصميم ما يحتاج إلى تصحيح', 'Something in the design needs fixing'],
   'error.CONCURRENCY_CONFLICT': ['عُدّل هذا التصميم من مكان آخر. أعد تحميل الصفحة لترى آخر نسخة.', 'This design was changed elsewhere. Reload the page to see the latest version.'],
-  'error.DESIGN_IN_USE': ['هذا التصميم مستخدم الآن. اختر تصميماً آخر قبل أرشفته.', 'This design is in use. Choose another one before archiving it.'],
+  'error.DESIGN_IN_USE': ['هذا التصميم مستخدم الآن للفواتير كلها أو لفاتورة لم تصدر بعد. اختر لها تصميماً آخر قبل أرشفته.', 'This design is in use, for all invoices or for one that is not issued yet. Choose another one there before archiving it.'],
   'error.DESIGN_NOT_PUBLISHED': ['انشر التصميم قبل استخدامه.', 'Publish the design before using it.'],
   'error.NOTHING_TO_PUBLISH': ['لا توجد تعديلات جديدة للنشر.', 'There are no new changes to publish.'],
   'error.CODE_IN_USE': ['هذا الرمز مستخدم لحقل آخر.', 'Another field already uses this code.'],
@@ -36,8 +36,10 @@ const S = {
   ownReport: ['خاص بك', 'Yours'], generalReport: ['عام', 'General'], noReports: ['لا توجد تقارير منشورة بعد.', 'No published reports yet.'], show: ['عرض', 'Show'],
   truncated: ['عُرض أول 5000 صف فقط. ضيّق المدة أو المرشحات لترى نتيجة كاملة.', 'Only the first 5,000 rows are shown. Narrow the period or filters for a complete result.'],
   // Documents
+  documentDesign: ['التصميم', 'Design'], usualDesign: ['المعتاد: {{name}}', 'Usual: {{name}}'], noUsualDesign: ['المعتاد', 'Usual'], designFor: ['تصميم الفاتورة {{n}}', 'Design of invoice {{n}}'],
+  designNote: ['اختر تصميماً لفاتورة وحدها، أو اتركها على التصميم المعتاد لكل الفواتير. لا تظهر في القائمة إلا تصاميم الفواتير المنشورة.', 'Choose a design for one invoice, or leave it on the usual design for all invoices. The list shows published invoice designs only.'],
   documents: ['الفواتير (مثال)', 'Invoices (example)'], documentsHint: ['فواتير تجريبية لتجربة التصاميم. سيحل محلها نظام الفواتير الفعلي بعد الدمج.', 'Sample invoices for trying designs. The real sales module replaces them after the merge.'],
-  number: ['الرقم', 'Number'], date: ['التاريخ', 'Date'], party: ['العميل', 'Customer'], total: ['الإجمالي', 'Total'], issue: ['إصدار', 'Issue'], issued: ['صدرت', 'Issued'], notIssued: ['لم تصدر', 'Not issued'],
+  number: ['الرقم', 'Number'], date: ['التاريخ', 'Date'], party: ['العميل', 'Customer'], total: ['الإجمالي', 'Total'], issue: ['إصدار', 'Issue'], issued: ['صدرت', 'Issued'],
   issueNote: ['بعد الإصدار يُحفظ ملف PDF كما هو، ولا يتغير حتى لو تغير التصميم.', 'After issuing, the PDF is kept as it is, even if the design changes.'], extraData: ['بيانات إضافية', 'Extra data'],
   // Custom fields
   customFields: ['الحقول الإضافية', 'Custom fields'], customFieldsHint: ['حقول تضيفها إلى فواتيرك، مثل رقم أمر الشراء، ثم تستخدمها في تصاميمك.', 'Fields you add to your invoices, such as a PO number, and then use in your designs.'],

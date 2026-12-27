@@ -41,7 +41,10 @@ public static class ExampleData
         {
             await using var scope = services.CreateAsyncScope();
             Enter(scope, tenant.SchemaName);
-            await CreateTablesAsync(scope.ServiceProvider.GetRequiredService<TenantDesignsDbContext>());
+            var designs = scope.ServiceProvider.GetRequiredService<TenantDesignsDbContext>();
+            await CreateTablesAsync(designs);
+            // Example data made before this table existed.
+            await designs.Database.ExecuteSqlRawAsync("CREATE TABLE IF NOT EXISTS PRINT_DOCUMENT_DESIGN (DOCUMENT_TYPE TEXT NOT NULL, DOCUMENT_ID INTEGER NOT NULL, SOURCE TEXT NOT NULL, DESIGN_ID INTEGER NOT NULL, VERSION INTEGER NOT NULL, UPDATED_AT TEXT NOT NULL, PRIMARY KEY (DOCUMENT_TYPE, DOCUMENT_ID))");
             var invoices = scope.ServiceProvider.GetRequiredService<SampleInvoicesDbContext>();
             if (await CreateTablesAsync(invoices))
             {

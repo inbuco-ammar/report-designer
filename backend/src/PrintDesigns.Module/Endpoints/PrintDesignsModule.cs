@@ -189,6 +189,16 @@ public static class PrintDesignsModule
 
         g.MapGet("/documents/{documentType}", (string documentType, TenantDocumentService s, CancellationToken ct) => s.DocumentsAsync(documentType, ct));
         g.MapGet("/documents/{documentType}/{id:long}/data", (string documentType, long id, long? designId, TenantDocumentService s, CancellationToken ct) => s.ShownDataAsync(documentType, id, designId, ct));
+        g.MapPut("/documents/{documentType}/{id:long}/design", async (string documentType, long id, ChooseDesign input, TenantDocumentService s, CancellationToken ct) =>
+        {
+            await s.ChooseForDocumentAsync(documentType, id, input, ct);
+            return Results.NoContent();
+        });
+        g.MapDelete("/documents/{documentType}/{id:long}/design", async (string documentType, long id, TenantDocumentService s, CancellationToken ct) =>
+        {
+            await s.ChooseForDocumentAsync(documentType, id, null, ct);
+            return Results.NoContent();
+        });
         g.MapPut("/documents/{documentType}/{id:long}/custom-values", async (string documentType, long id, Dictionary<string, string?> values, TenantDocumentService s, CancellationToken ct) =>
         {
             await s.SaveCustomValuesAsync(documentType, id, values, ct);

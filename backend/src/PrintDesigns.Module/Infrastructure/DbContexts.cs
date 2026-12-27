@@ -55,6 +55,7 @@ public sealed class PlatformDesignsDbContext(DbContextOptions<PlatformDesignsDbC
 public sealed class TenantDesignsDbContext(DbContextOptions<TenantDesignsDbContext> options) : DesignDbContext(options)
 {
     public DbSet<PrintDesignChoice> Choices => Set<PrintDesignChoice>();
+    public DbSet<PrintDocumentDesign> DocumentDesigns => Set<PrintDocumentDesign>();
     public DbSet<CustomField> CustomFields => Set<CustomField>();
     public DbSet<CustomFieldValue> CustomFieldValues => Set<CustomFieldValue>();
     public DbSet<IssuedDocument> IssuedDocuments => Set<IssuedDocument>();
@@ -68,6 +69,14 @@ public sealed class TenantDesignsDbContext(DbContextOptions<TenantDesignsDbConte
             e.HasKey(x => x.DocumentType);
             e.Property(x => x.DocumentType).HasMaxLength(50);
             e.Property(x => x.Source).HasMaxLength(20);
+        });
+        b.Entity<PrintDocumentDesign>(e =>
+        {
+            e.ToTable("PRINT_DOCUMENT_DESIGN");
+            e.HasKey(x => new { x.DocumentType, x.DocumentId });
+            e.Property(x => x.DocumentType).HasMaxLength(50);
+            e.Property(x => x.Source).HasMaxLength(20);
+            e.HasIndex(x => new { x.Source, x.DesignId }).HasDatabaseName("IX_PRINT_DOCUMENT_DESIGN");
         });
         b.Entity<CustomField>(e =>
         {

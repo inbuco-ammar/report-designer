@@ -11,7 +11,9 @@ export type DocumentType = { documentType: string; nameAr: string; nameEn: strin
 export type GalleryItem = { id: number; documentType: string; nameAr: string; nameEn: string; version: number; content: Design }
 export type Choice = { documentType: string; source: 'GLOBAL' | 'TENANT'; designId: number; version: number; nameAr: string; nameEn: string; isDefault: boolean; newerVersion: number | null }
 export type ReportRow = { source: 'GLOBAL' | 'TENANT'; id: number; nameAr: string; nameEn: string; version: number }
-export type DocumentRow = { document: { id: number; number: string; date: string; partyAr: string; partyEn: string; total: number; currency: string }; issuedAt: string | null }
+export type DocumentRow = { document: { id: number; number: string; date: string; partyAr: string; partyEn: string; total: number; currency: string }; issuedAt: string | null; design: DocumentDesign | null }
+/** The design an invoice was issued with, or the one chosen for it alone. */
+export type DocumentDesign = { source: 'GLOBAL' | 'TENANT'; designId: number; version: number; nameAr: string; nameEn: string; newerVersion: number | null }
 export type CustomField = { id: number; documentType: string; code: string; labelAr: string; labelEn: string; dataType: 'TEXT' | 'NUMBER' | 'DATE' }
 export type HiddenField = { scope: string; path: string }
 export type ParamValues = Record<string, string | null>
@@ -75,6 +77,7 @@ export const tenantApi = {
   documents: (type: string) => json<DocumentRow[]>(`${T}/documents/${type}`),
   documentData: (type: string, id: number, designId?: number) => json<Data>(`${T}/documents/${type}/${id}/data${designId ? `?designId=${designId}` : ''}`),
   documentPdf: (type: string, id: number) => blob(`${T}/documents/${type}/${id}/pdf`),
+  chooseFor: (type: string, id: number, design: { source: 'GLOBAL' | 'TENANT'; designId: number } | null) => json<void>(`${T}/documents/${type}/${id}/design`, design ? 'PUT' : 'DELETE', design ?? undefined),
   issue: (type: string, id: number) => json<void>(`${T}/documents/${type}/${id}/issue`, 'POST', {}),
   saveValues: (type: string, id: number, values: Record<string, string>) => json<void>(`${T}/documents/${type}/${id}/custom-values`, 'PUT', values),
   customFields: () => json<CustomField[]>(`${T}/custom-fields`),

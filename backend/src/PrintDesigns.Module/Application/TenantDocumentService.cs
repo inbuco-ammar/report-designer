@@ -17,7 +17,12 @@ public sealed record ChooseDesign(string Source, long DesignId);
 public sealed record NewCustomField(string DocumentType, string Code, string LabelAr, string LabelEn, string DataType);
 public sealed record ReportRow(string Source, long Id, string NameAr, string NameEn, int Version);
 public sealed record ReportView(ReportRow Report, JsonNode Content);
-public sealed record DocumentRow(DocumentSummary Document, DateTime? IssuedAt);
+
+/// <param name="Design">The design it was issued with, or the one chosen for it alone. Null when the usual design applies.</param>
+public sealed record DocumentRow(DocumentSummary Document, DateTime? IssuedAt, DocumentDesignView? Design);
+
+/// <param name="NewerVersion">Only while it can still be taken: published, and the document is not issued.</param>
+public sealed record DocumentDesignView(string Source, long DesignId, int Version, string NameAr, string NameEn, int? NewerVersion);
 
 /// <summary>What a tenant does with designs: choose one, add its own fields, preview and issue documents.</summary>
 public sealed partial class TenantDocumentService(
@@ -198,16 +203,7 @@ public sealed partial class TenantDocumentService(
     public async Task<ChoiceView> ChooseAsync(string documentType, ChooseDesign input, CancellationToken ct)
     {
         catalog.Get(documentType);
-        DesignDbContext owner = input.Source switch
-        {
-            DesignSource.Global => platform,
-            DesignSource.Tenant => db,
-            _ => throw PrintDesignException.Invalid("source: must be GLOBAL or TENANT"),
-        };
-        var design = await owner.Designs.AsNoTracking().FirstOrDefaultAsync(d => d.Id == input.DesignId && d.DocumentType == documentType, ct)
-            ?? throw PrintDesignException.NotFound();
-        if (design.Status != DesignStatus.Published) throw PrintDesignException.Conflict("DESIGN_NOT_PUBLISHED");
-
+        var design = await PublishedAsync(documentType, input, ct);
         var choice = await db.Choices.FirstOrDefaultAsync(c => c.DocumentType == documentType, ct);
         if (choice is null)
         {
@@ -222,19 +218,64 @@ public sealed partial class TenantDocumentService(
         return (await ChoiceAsync(documentType, ct))!;
     }
 
-    /// <summary>A tenant that publishes its own design in use wants it live, so the choice follows.</summary>
+    /// <summary>Gives one document its own design. Null goes back to the usual design.</summary>
+    public async Task ChooseForDocumentAsync(string documentType, long documentId, ChooseDesign? input, CancellationToken ct)
+    {
+        if (await catalog.Get(documentType).GetAsync(documentId, ct) is null) throw PrintDesignException.NotFound();
+        if (await db.IssuedDocuments.AnyAsync(i => i.DocumentType == documentType && i.DocumentId == documentId, ct))
+            throw PrintDesignException.Conflict("ALREADY_ISSUED");
+
+        var row = await db.DocumentDesigns.FirstOrDefaultAsync(d => d.DocumentType == documentType && d.DocumentId == documentId, ct);
+        if (input is null)
+        {
+            if (row is null) return;
+            db.DocumentDesigns.Remove(row);
+        }
+        else
+        {
+            var design = await PublishedAsync(documentType, input, ct);
+            if (row is null)
+            {
+                row = new PrintDocumentDesign { DocumentType = documentType, DocumentId = documentId, Source = input.Source };
+                db.DocumentDesigns.Add(row);
+            }
+            row.Source = input.Source;
+            row.DesignId = design.Id;
+            row.Version = design.PublishedVersion;
+            row.UpdatedAt = clock.GetUtcNow().UtcDateTime;
+        }
+        await db.SaveChangesAsync(ct);
+    }
+
+    private async Task<PrintDesign> PublishedAsync(string documentType, ChooseDesign input, CancellationToken ct)
+    {
+        DesignDbContext owner = input.Source switch
+        {
+            DesignSource.Global => platform,
+            DesignSource.Tenant => db,
+            _ => throw PrintDesignException.Invalid("source: must be GLOBAL or TENANT"),
+        };
+        var design = await owner.Designs.AsNoTracking().FirstOrDefaultAsync(d => d.Id == input.DesignId && d.DocumentType == documentType, ct)
+            ?? throw PrintDesignException.NotFound();
+        return design.Status == DesignStatus.Published ? design : throw PrintDesignException.Conflict("DESIGN_NOT_PUBLISHED");
+    }
+
+    /// <summary>A tenant that publishes its own design in use wants it live, so the choices follow.</summary>
     public async Task FollowOwnDesignAsync(DesignSummary design, CancellationToken ct)
     {
-        var choice = await db.Choices.FirstOrDefaultAsync(c => c.DocumentType == design.DocumentType && c.Source == DesignSource.Tenant && c.DesignId == design.Id, ct);
-        if (choice is null) return;
-        choice.Version = design.PublishedVersion;
-        choice.UpdatedAt = clock.GetUtcNow().UtcDateTime;
-        await db.SaveChangesAsync(ct);
+        var now = clock.GetUtcNow().UtcDateTime;
+        await db.Choices.Where(c => c.DocumentType == design.DocumentType && c.Source == DesignSource.Tenant && c.DesignId == design.Id)
+            .ExecuteUpdateAsync(u => u.SetProperty(c => c.Version, design.PublishedVersion).SetProperty(c => c.UpdatedAt, now), ct);
+        await db.DocumentDesigns.Where(d => d.Source == DesignSource.Tenant && d.DesignId == design.Id)
+            .ExecuteUpdateAsync(u => u.SetProperty(d => d.Version, design.PublishedVersion).SetProperty(d => d.UpdatedAt, now), ct);
     }
 
     public async Task EnsureNotChosenAsync(long designId, CancellationToken ct)
     {
-        if (await db.Choices.AnyAsync(c => c.Source == DesignSource.Tenant && c.DesignId == designId, ct))
+        // An issued document has its own file, so it does not need the design any more.
+        if (await db.Choices.AnyAsync(c => c.Source == DesignSource.Tenant && c.DesignId == designId, ct)
+            || await db.DocumentDesigns.AnyAsync(d => d.Source == DesignSource.Tenant && d.DesignId == designId
+                && !db.IssuedDocuments.Any(i => i.DocumentType == d.DocumentType && i.DocumentId == d.DocumentId), ct))
             throw PrintDesignException.Conflict("DESIGN_IN_USE");
     }
 
@@ -261,8 +302,21 @@ public sealed partial class TenantDocumentService(
     {
         var documents = await catalog.Get(documentType).ListAsync(ct);
         var issued = await db.IssuedDocuments.AsNoTracking().Where(i => i.DocumentType == documentType)
-            .Select(i => new { i.DocumentId, i.IssuedAt }).ToDictionaryAsync(i => i.DocumentId, i => i.IssuedAt, ct);
-        return documents.Select(d => new DocumentRow(d, issued.TryGetValue(d.Id, out var at) ? DateTime.SpecifyKind(at, DateTimeKind.Utc) : null)).ToList();
+            .Select(i => new { i.DocumentId, i.IssuedAt, i.DesignSource, i.DesignId, i.DesignVersion }).ToDictionaryAsync(i => i.DocumentId, ct);
+        var chosen = await db.DocumentDesigns.AsNoTracking().Where(d => d.DocumentType == documentType).ToDictionaryAsync(d => d.DocumentId, ct);
+
+        var designs = new Dictionary<(string Source, long Id), (string NameAr, string NameEn, int? Live)>();
+        foreach (var (source, owner) in new (string, DesignDbContext)[] { (DesignSource.Tenant, db), (DesignSource.Global, platform) })
+            foreach (var d in await owner.Designs.AsNoTracking().Where(d => d.DocumentType == documentType)
+                .Select(d => new { d.Id, d.NameAr, d.NameEn, d.Status, d.PublishedVersion }).ToListAsync(ct))
+                designs[(source, d.Id)] = (d.NameAr, d.NameEn, d.Status == DesignStatus.Published ? d.PublishedVersion : null);
+
+        DocumentDesignView? View(string source, long id, int version, bool open) => designs.TryGetValue((source, id), out var d)
+            ? new(source, id, version, d.NameAr, d.NameEn, open && d.Live > version ? d.Live : null) : null;
+
+        return documents.Select(d => issued.TryGetValue(d.Id, out var i)
+            ? new DocumentRow(d, DateTime.SpecifyKind(i.IssuedAt, DateTimeKind.Utc), View(i.DesignSource, i.DesignId, i.DesignVersion, false))
+            : new DocumentRow(d, null, chosen.TryGetValue(d.Id, out var c) ? View(c.Source, c.DesignId, c.Version, true) : null)).ToList();
     }
 
     public async Task<JsonObject> DataAsync(string documentType, long documentId, CancellationToken ct) =>
@@ -286,11 +340,11 @@ public sealed partial class TenantDocumentService(
         return DocumentCatalog.Compose(await branding.GetAsync(ct), catalog.Get(documentType).SampleData, custom);
     }
 
-    /// <summary>The issued file when there is one, otherwise a preview with the design in use now.</summary>
+    /// <summary>The issued file when there is one, otherwise a preview with the document's design.</summary>
     public async Task<byte[]> PdfAsync(string documentType, long documentId, CancellationToken ct)
     {
         if (await IssuedPdfAsync(documentType, documentId, ct) is { } issued) return issued;
-        var (_, json) = await DesignInUseAsync(documentType, ct);
+        var (_, _, _, json) = await DesignOfAsync(documentType, documentId, ct);
         var (_, data) = await LoadAsync(documentType, documentId, ct);
         return await pdf.RenderAsync(new JsonObject { ["design"] = JsonNode.Parse(json), ["data"] = data }, ct);
     }
@@ -298,7 +352,7 @@ public sealed partial class TenantDocumentService(
     public async Task IssueAsync(string documentType, long documentId, CancellationToken ct)
     {
         if (await db.IssuedDocuments.AnyAsync(i => i.DocumentType == documentType && i.DocumentId == documentId, ct)) return;
-        var (choice, json) = await DesignInUseAsync(documentType, ct);
+        var (source, designId, version, json) = await DesignOfAsync(documentType, documentId, ct);
         var (number, data) = await LoadAsync(documentType, documentId, ct);
         var dataJson = data.ToJsonString();
         var file = await pdf.RenderAsync(new JsonObject { ["design"] = JsonNode.Parse(json), ["data"] = data }, ct);
@@ -308,9 +362,9 @@ public sealed partial class TenantDocumentService(
             DocumentType = documentType,
             DocumentId = documentId,
             DocumentNumber = number,
-            DesignSource = choice.Source,
-            DesignId = choice.DesignId,
-            DesignVersion = choice.Version,
+            DesignSource = source,
+            DesignId = designId,
+            DesignVersion = version,
             DataJson = dataJson,
             Pdf = file,
             IssuedAt = clock.GetUtcNow().UtcDateTime,
@@ -327,11 +381,14 @@ public sealed partial class TenantDocumentService(
     private async Task<byte[]?> IssuedPdfAsync(string documentType, long documentId, CancellationToken ct) =>
         await db.IssuedDocuments.AsNoTracking().Where(i => i.DocumentType == documentType && i.DocumentId == documentId).Select(i => i.Pdf).FirstOrDefaultAsync(ct);
 
-    private async Task<(ChoiceView Choice, string Json)> DesignInUseAsync(string documentType, CancellationToken ct)
+    /// <summary>The design chosen for this document, or else the usual one.</summary>
+    private async Task<(string Source, long DesignId, int Version, string Json)> DesignOfAsync(string documentType, long documentId, CancellationToken ct)
     {
-        var choice = await ChoiceAsync(documentType, ct) ?? throw PrintDesignException.Conflict("NO_DESIGN");
-        DesignDbContext owner = choice.Source == DesignSource.Global ? platform : db;
-        return (choice, await new DesignService(owner, clock).VersionJsonAsync(choice.DesignId, choice.Version, ct));
+        var own = await db.DocumentDesigns.AsNoTracking().FirstOrDefaultAsync(d => d.DocumentType == documentType && d.DocumentId == documentId, ct);
+        var usual = own is null ? await ChoiceAsync(documentType, ct) ?? throw PrintDesignException.Conflict("NO_DESIGN") : null;
+        var (source, id, version) = own is not null ? (own.Source, own.DesignId, own.Version) : (usual!.Source, usual.DesignId, usual.Version);
+        DesignDbContext owner = source == DesignSource.Global ? platform : db;
+        return (source, id, version, await new DesignService(owner, clock).VersionJsonAsync(id, version, ct));
     }
 
     private async Task<(string Number, JsonObject Data)> LoadAsync(string documentType, long documentId, CancellationToken ct)
