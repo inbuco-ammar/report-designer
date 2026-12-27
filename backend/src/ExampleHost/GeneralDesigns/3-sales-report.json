@@ -1,0 +1,57 @@
+{
+  "nameAr": "لوحة المبيعات", "nameEn": "Sales overview",
+  "content": {
+    "schemaVersion": 1, "documentType": "REPORT",
+    "page": { "size": "A4", "orientation": "portrait", "direction": "rtl", "language": "ar", "marginMm": 12, "pageNumbers": true },
+    "theme": { "primary": "brand", "fontSize": 9 },
+    "params": [
+      { "id": "from_date", "label": { "ar": "من تاريخ", "en": "From" }, "type": "DATE", "default": "@yearStart", "required": false },
+      { "id": "to_date", "label": { "ar": "إلى تاريخ", "en": "To" }, "type": "DATE", "default": "@today", "required": false },
+      { "id": "branch", "label": { "ar": "الفرع", "en": "Branch" }, "type": "TEXT", "default": "", "required": false } ],
+    "datasets": [
+      { "id": "monthly", "name": { "ar": "المبيعات الشهرية", "en": "Monthly sales" }, "source": "SALES_LINES", "match": "ALL", "limit": 0,
+        "columns": [
+          { "code": "month", "field": "date", "step": "MONTH", "agg": "NONE", "label": { "ar": "الشهر", "en": "Month" } },
+          { "code": "total", "field": "total", "step": "NONE", "agg": "SUM", "label": { "ar": "المبيعات", "en": "Sales" } } ],
+        "filters": [ { "field": "date", "op": "BETWEEN", "param": "from_date", "param2": "to_date" }, { "field": "branch", "op": "EQ", "param": "branch" } ],
+        "sort": [ { "column": "month", "dir": "ASC" } ] },
+      { "id": "details", "name": { "ar": "المبيعات حسب الفرع والفئة", "en": "Sales by branch and category" }, "source": "SALES_LINES", "match": "ALL", "limit": 0,
+        "columns": [
+          { "code": "branch", "field": "branch", "step": "NONE", "agg": "NONE", "label": { "ar": "الفرع", "en": "Branch" } },
+          { "code": "category", "field": "category", "step": "NONE", "agg": "NONE", "label": { "ar": "الفئة", "en": "Category" } },
+          { "code": "item", "field": "item_ar", "step": "NONE", "agg": "NONE", "label": { "ar": "الصنف", "en": "Item" } },
+          { "code": "quantity", "field": "quantity", "step": "NONE", "agg": "SUM", "label": { "ar": "الكمية", "en": "Quantity" } },
+          { "code": "total", "field": "total", "step": "NONE", "agg": "SUM", "label": { "ar": "المبيعات", "en": "Sales" } } ],
+        "filters": [ { "field": "date", "op": "BETWEEN", "param": "from_date", "param2": "to_date" }, { "field": "branch", "op": "EQ", "param": "branch" } ],
+        "sort": [ { "column": "branch", "dir": "ASC" }, { "column": "total", "dir": "DESC" } ] } ],
+    "calculated": [ { "list": "datasets.details", "code": "tax", "label": { "ar": "الضريبة 15%", "en": "Tax 15%" }, "type": "currency", "expression": "ROUND([total] * 0.15, 2)" } ],
+    "header": [
+      { "id": "h1", "type": "columns", "columns": [
+        { "weight": 4, "blocks": [ { "id": "h2", "type": "field", "path": "brand.nameAr", "format": "text", "style": { "size": 14, "bold": true, "color": "brand" } }, { "id": "h3", "type": "text", "text": { "ar": "تقرير المبيعات", "en": "Sales report" }, "style": { "size": 11 } } ] },
+        { "weight": 1, "blocks": [ { "id": "h4", "type": "image", "source": "brand.logo", "heightMm": 13, "style": { "align": "end" } } ] } ] },
+      { "id": "h5", "type": "line", "style": { "color": "brand" } } ],
+    "body": [
+      { "id": "b1", "type": "columns", "columns": [
+        { "weight": 1, "blocks": [ { "id": "b2", "type": "kpi", "path": "datasets.details", "value": "total", "agg": "SUM", "label": { "ar": "إجمالي المبيعات", "en": "Total sales" }, "format": "currency", "style": { "background": "#f9fafb", "borderColor": "#e4e7ec", "paddingMm": 3 } } ] },
+        { "weight": 1, "blocks": [ { "id": "b3", "type": "kpi", "path": "datasets.details", "value": "quantity", "agg": "SUM", "label": { "ar": "الوحدات المباعة", "en": "Units sold" }, "format": "number", "style": { "background": "#f9fafb", "borderColor": "#e4e7ec", "paddingMm": 3 } } ] },
+        { "weight": 1, "blocks": [ { "id": "b4", "type": "kpi", "path": "datasets.monthly", "value": "total", "agg": "AVG", "label": { "ar": "متوسط الشهر", "en": "Monthly average" }, "format": "currency", "style": { "background": "#f9fafb", "borderColor": "#e4e7ec", "paddingMm": 3 } } ] } ] },
+      { "id": "b5", "type": "spacer", "heightMm": 4 },
+      { "id": "b6", "type": "chart", "path": "datasets.monthly", "chart": "bar", "category": "month", "series": [ { "path": "total", "label": { "ar": "المبيعات", "en": "Sales" } } ], "heightMm": 60, "title": { "ar": "المبيعات حسب الشهر", "en": "Sales by month" }, "format": "currency", "showValues": true },
+      { "id": "b7", "type": "spacer", "heightMm": 4 },
+      { "id": "b8", "type": "columns", "columns": [
+        { "weight": 1, "blocks": [ { "id": "b9", "type": "chart", "path": "datasets.details", "chart": "donut", "category": "category", "series": [ { "path": "total", "label": { "ar": "المبيعات", "en": "Sales" } } ], "heightMm": 48, "title": { "ar": "حسب الفئة", "en": "By category" }, "format": "currency" } ] },
+        { "weight": 1, "blocks": [ { "id": "b10", "type": "chart", "path": "datasets.details", "chart": "hbar", "category": "branch", "series": [ { "path": "total", "label": { "ar": "المبيعات", "en": "Sales" } } ], "heightMm": 48, "title": { "ar": "حسب الفرع", "en": "By branch" }, "format": "currency", "showValues": true } ] } ] },
+      { "id": "b11", "type": "spacer", "heightMm": 4 },
+      { "id": "b12", "type": "pivot", "path": "datasets.details", "row": "category", "column": "branch", "value": "total", "agg": "SUM", "label": { "ar": "الفئة", "en": "Category" }, "format": "currency" },
+      { "id": "b13", "type": "pageBreak" },
+      { "id": "b14", "type": "table", "path": "datasets.details", "striped": false, "groupBy": ["branch"],
+        "columns": [
+          { "path": "category", "label": { "ar": "الفئة", "en": "Category" }, "weight": 3, "format": "text" },
+          { "path": "item", "label": { "ar": "الصنف", "en": "Item" }, "weight": 4, "format": "text" },
+          { "path": "quantity", "label": { "ar": "الكمية", "en": "Quantity" }, "weight": 2, "format": "number", "align": "end", "total": "SUM" },
+          { "path": "total", "label": { "ar": "المبيعات", "en": "Sales" }, "weight": 3, "format": "currency", "align": "end", "total": "SUM" },
+          { "path": "tax", "label": { "ar": "الضريبة 15%", "en": "Tax 15%" }, "weight": 3, "format": "currency", "align": "end", "total": "SUM" } ],
+        "rules": [ { "path": "total", "op": "lt", "value": "5000", "target": "cell", "color": "#b42318" } ] } ],
+    "footer": []
+  }
+}

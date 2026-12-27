@@ -1,0 +1,45 @@
+@import 'tailwindcss';
+@import '@fontsource-variable/noto-sans-arabic';
+
+/* Colours follow the main project (TailAdmin), so the module looks at home after the merge. */
+:root {
+  --page: #f9fafb; --panel: #ffffff; --soft: #f2f4f7; --field: #ffffff; --canvas: #e4e7ec; --line: #e4e7ec; --ink: #1d2939; --muted: #667085;
+  --bad: #b42318; --good: #027a48; --warn: #b54708; --brand-text: #465fff;
+  color-scheme: light;
+}
+:root.dark {
+  --page: #0b0f19; --panel: #101828; --soft: #1d2939; --field: #0f1a2b; --canvas: #1d2939; --line: #283548; --ink: #f2f4f7; --muted: #98a2b3;
+  --bad: #f97066; --good: #32d583; --warn: #fdb022; --brand-text: #7592ff;
+  color-scheme: dark;
+}
+@theme inline {
+  --font-sans: 'Noto Sans Arabic Variable', 'Segoe UI', sans-serif;
+  --color-page: var(--page); --color-panel: var(--panel); --color-soft: var(--soft); --color-field: var(--field); --color-canvas: var(--canvas);
+  --color-line: var(--line); --color-ink: var(--ink); --color-muted: var(--muted); --color-bad: var(--bad); --color-good: var(--good); --color-warn: var(--warn);
+  --color-brand: #465fff; --color-brand-dark: #3641f5;
+}
+body { background: var(--page); color: var(--ink); }
+.text-brand { color: var(--brand-text); }
+
+/* Editing marks drawn around the renderer's own output. They take no space, so the layout stays true. */
+.dz { position: relative; min-height: 6mm; }
+.dz-section::before { content: attr(data-name); position: absolute; inset-inline-start: 0; top: -13px; font-size: 9px; line-height: 12px; color: #98a2b3; white-space: nowrap; font-weight: 400; }
+.dz-section { outline: 1px dashed #d0d5dd; outline-offset: 2px; margin-bottom: 16px; }
+.pd-body > .dz { min-height: 60mm; }
+.dz-over { outline: 2px solid #465fff; outline-offset: 2px; }
+.dz-empty { min-height: 14mm; }
+.dz-hint { position: absolute; inset: 0; display: grid; place-items: center; font-size: 11px; color: #98a2b3; border: 1px dashed #d0d5dd; font-weight: 400; }
+.eb { position: relative; cursor: grab; }
+.eb:hover { outline: 1px solid #a4b4ff; }
+.eb.eb-on { outline: 2px solid #465fff; }
+.eb-over::after { content: ''; position: absolute; inset-inline: 0; bottom: -2px; height: 3px; background: #465fff; }
+.eb-lock { position: absolute; z-index: 6; top: 0; inset-inline-end: 100%; padding: 2px; background: #475467; color: #fff; border-radius: 3px; opacity: 0.85; }
+.eb-moving { opacity: 0.4; }
+.eb-tools { position: absolute; z-index: 20; bottom: 100%; inset-inline-end: -2px; display: flex; align-items: center; gap: 1px; padding: 2px 4px; background: #465fff; color: #fff; border-radius: 5px 5px 0 0; line-height: 1; }
+.eb-tools button { padding: 3px; border-radius: 3px; cursor: pointer; }
+.eb-tools button:hover { background: #3641f5; }
+.eb .pd-free-area { background: repeating-linear-gradient(0deg, #f2f4f7 0 1px, transparent 1px 5mm), repeating-linear-gradient(90deg, #f2f4f7 0 1px, transparent 1px 5mm); }
+.fm { cursor: move; touch-action: none; user-select: none; outline: 1px dashed #d0d5dd; }
+.fm.fm-on { overflow: visible; z-index: 10; }
+.fm-corner { position: absolute; bottom: -5px; inset-inline-end: -5px; width: 10px; height: 10px; background: #465fff; border: 2px solid #fff; border-radius: 2px; cursor: nwse-resize; }
+.fm-size { position: absolute; top: 100%; inset-inline-start: 0; background: #101828; color: #fff; font-size: 9px; padding: 1px 5px; border-radius: 3px; white-space: nowrap; }

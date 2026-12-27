@@ -1,0 +1,6 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    { "name": "example", "runtimeExecutable": "dotnet", "runtimeArgs": ["run", "--no-build", "--project", "backend/src/ExampleHost", "--launch-profile", "http"], "port": 5080 }
+  ]
+}

@@ -1,0 +1,92 @@
+/* Fonts and the --pd-*-size variables come from fonts.ts.
+   Everything is scoped to .pd-root: the print page has no other styles, and the application's styles must not leak in. */
+.pd-root { color: #1d2939; line-height: 1.5; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.pd-root *, .pd-root { box-sizing: border-box; }
+.pd-root table { border-collapse: collapse; width: 100%; }
+.pd-root th { font-weight: 600; text-align: start; }
+.pd-sheet { position: relative; isolation: isolate; background: #fff; display: flex; flex-direction: column; }
+.pd-sheet > .pd-body { flex: 1; }
+.pd-background { position: absolute; top: 0; left: 0; z-index: -1; overflow: hidden; }
+.pd-background img { position: absolute; max-width: none; }
+/* Above the content, or filled table heads would hide it. */
+.pd-watermark { z-index: 5; display: flex; align-items: center; justify-content: center; overflow: hidden; pointer-events: none; user-select: none; }
+.pd-watermark span { flex: none; white-space: nowrap; font-weight: 700; line-height: 1.3; }
+.pd-block { overflow-wrap: anywhere; white-space: pre-line; }
+.pd-label { color: #667085; font-weight: 400; font-size: var(--pd-label-size, 1em); }
+.pd-columns { display: flex; gap: 5mm; }
+.pd-image { line-height: 0; }
+.pd-image img { display: inline-block; max-width: 100%; object-fit: contain; }
+.pd-qr { line-height: 0; }
+.pd-qr svg { display: inline-block; max-width: 100%; height: auto; }
+.pd-placeholder { display: inline-flex; align-items: center; justify-content: center; min-width: 25mm; border: 1px dashed #98a2b3; color: #667085; font-size: 9pt; line-height: 1.4; }
+.pd-line hr { border: 0; border-top: 1px solid; margin: 2mm 0; }
+
+/* The --pd-head, --pd-line, --pd-stripe and --pd-row variables come from tableLook.ts.
+   Automatic layout: the column widths are honoured, but a number is never broken over two lines. */
+.pd-data { table-layout: auto; white-space: normal; font-variant-numeric: tabular-nums; }
+.pd-data th, .pd-data td { padding: 1.4mm 2mm; border-bottom: var(--pd-line); vertical-align: top; }
+.pd-data td.pd-whole, .pd-pivot-table td { white-space: nowrap; }
+.pd-data thead th { background: var(--pd-head-bg); color: var(--pd-head-ink); border-bottom: 0; }
+.pd-data.pd-head-plain thead th { border-bottom: 1.5px solid var(--pd-line-strong, currentColor); }
+.pd-table, .pd-pivot { font-size: var(--pd-body-size, 1em); }
+.pd-totals { font-size: var(--pd-totals-size, 1em); }
+.pd-data thead { font-size: var(--pd-head-size, 1em); }
+.pd-data thead small { display: block; font-weight: 400; font-size: 0.8em; opacity: 0.85; }
+.pd-data tr { break-inside: avoid; }
+.pd-stripe { background: var(--pd-stripe); }
+.pd-group td { font-weight: 700; background: #f2f4f7; break-after: avoid; }
+.pd-group-1 td { padding-inline-start: 5mm; background: #f9fafb; }
+.pd-group-2 td { padding-inline-start: 8mm; background: none; }
+.pd-subtotal td { font-weight: 600; border-top: 1px solid var(--pd-line-strong, #98a2b3); }
+.pd-data .pd-grand td, .pd-data .pd-grand th { font-weight: 700; border-top: 2px solid var(--pd-line-strong, var(--pd-primary)); border-bottom: 0; }
+.pd-pivot-table td, .pd-pivot-table thead th:not(:first-child) { text-align: end; }
+.pd-empty { text-align: center; color: #667085; padding: 3mm; }
+
+.pd-totals-table th { font-weight: 400; color: #475467; }
+.pd-totals-table th, .pd-totals-table td { padding: 1mm 2mm; }
+.pd-totals-table td { text-align: end; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.pd-totals-table .pd-strong th, .pd-totals-table .pd-strong td { font-weight: 700; font-size: 1.15em; color: var(--pd-primary); border-top: 1.5px solid var(--pd-line-strong, var(--pd-primary)); }
+.pd-totals { break-inside: avoid; }
+.pd-strong { font-weight: 700; }
+
+.pd-free-area { position: relative; }
+.pd-free-item { position: absolute; overflow: hidden; }
+.pd-free, .pd-chart, .pd-kpi { break-inside: avoid; }
+
+.pd-kpi-label { color: #667085; font-size: var(--pd-kpi-label-size, 0.95em); }
+.pd-kpi-value { font-size: var(--pd-kpi-value-size, 1.9em); font-weight: 700; line-height: 1.3; }
+.pd-chart { overflow: hidden; white-space: normal; }
+.pd-chart-title { font-weight: 600; font-size: calc(var(--pd-chart-text) * 13 / 11); height: calc(var(--pd-chart-text) * 24 / 11); line-height: calc(var(--pd-chart-text) * 20 / 11); color: #191919; }
+.pd-legend { display: flex; flex-wrap: wrap; gap: 2px 14px; height: calc(var(--pd-chart-text) * 2); overflow: hidden; font-size: var(--pd-chart-text); line-height: 1.5; color: #666; }
+.pd-legend i, .pd-round-legend i { display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin-inline-end: 5px; }
+.pd-round { display: flex; align-items: center; gap: 3mm; }
+.pd-round svg { flex: 0 1 auto; min-width: 40px; height: auto; }
+.pd-round-legend { width: auto !important; font-size: var(--pd-chart-text); line-height: 1.5; color: #191919; }
+.pd-round-legend td { padding: 2px 5px; overflow-wrap: normal; }
+.pd-round-legend .pd-whole { white-space: nowrap; }
+.pd-round-legend td + td { white-space: nowrap; text-align: end; font-variant-numeric: tabular-nums; }
+.pd-break-mark { border-top: 2px dashed #98a2b3; color: #667085; text-align: center; font-size: 8pt; margin: 3mm 0; }
+div.pd-pageBreak { break-after: page; }
+
+/* Where the lines go. Without one of these classes a table uses the lines above. */
+.pd-root .pd-lines-rows tr:not(:last-child) > * { border-bottom: var(--pd-line); }
+.pd-root .pd-lines-grid :is(th, td) { border: var(--pd-line); }
+.pd-root .pd-lines-grid .pd-grand > * { border-top: 2px solid var(--pd-line-strong, var(--pd-primary)); }
+.pd-root .pd-lines-outline { border: var(--pd-line); }
+.pd-root .pd-lines-outline tbody tr:not(.pd-subtotal, .pd-grand, .pd-strong) > * { border-bottom: 0; }
+.pd-root table.pd-lines-none tr > * { border: 0; }
+
+.pd-narrow .pd-columns { gap: 2mm; }
+.pd-narrow .pd-data th, .pd-narrow .pd-data td { padding: 0.8mm 0.7mm; }
+.pd-narrow .pd-totals-table th, .pd-narrow .pd-totals-table td { padding: 0.6mm 0.7mm; }
+
+/* A cell's height is a minimum, so the text sits in the middle and long text still grows the row. */
+.pd-root .pd-rows-fixed :is(th, td) { height: var(--pd-row); padding-block: 0.3mm; vertical-align: middle; }
+
+/* A roll has no pages and is usually printed in black only: no grey text. tableLook.ts leaves out the filled bars. */
+.pd-roll div.pd-pageBreak { break-after: auto; }
+.pd-roll .pd-label, .pd-roll .pd-totals-table th, .pd-roll .pd-empty { color: inherit; }
+
+/* Print page: a table repeats its head on every page, and the fixed footer sits in the space tfoot keeps free. */
+.pd-paper > thead > tr > td, .pd-paper > tbody > tr > td, .pd-paper > tfoot > tr > td { padding: 0; vertical-align: top; }
+.pd-print-footer { position: fixed; bottom: 0; inset-inline: 0; }

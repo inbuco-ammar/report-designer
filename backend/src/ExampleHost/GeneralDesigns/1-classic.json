@@ -1,0 +1,47 @@
+{
+  "nameAr": "كلاسيكي", "nameEn": "Classic",
+  "content": {
+    "schemaVersion": 1, "documentType": "SALES_INVOICE",
+    "page": { "size": "A4", "orientation": "portrait", "direction": "rtl", "language": "both", "marginMm": 12, "pageNumbers": true },
+    "theme": { "primary": "brand", "fontSize": 10 },
+    "header": [
+      { "id": "h1", "type": "columns", "columns": [
+        { "weight": 3, "blocks": [
+          { "id": "h2", "type": "field", "path": "brand.nameAr", "format": "text", "style": { "size": 16, "bold": true, "color": "brand" } },
+          { "id": "h3", "type": "field", "path": "brand.nameEn", "format": "text", "style": { "size": 11 } },
+          { "id": "h4", "type": "field", "path": "brand.addressAr", "format": "text" },
+          { "id": "h5", "type": "field", "path": "brand.taxNumber", "label": { "ar": "الرقم الضريبي", "en": "Tax number" }, "format": "text" } ] },
+        { "weight": 1, "blocks": [ { "id": "h6", "type": "image", "source": "brand.logo", "heightMm": 20, "style": { "align": "end" } } ] } ] },
+      { "id": "h7", "type": "line", "style": { "color": "brand" } }
+    ],
+    "body": [
+      { "id": "b1", "type": "text", "text": { "ar": "فاتورة", "en": "Invoice" }, "style": { "size": 18, "bold": true, "align": "center" } },
+      { "id": "b2", "type": "columns", "columns": [
+        { "weight": 1, "blocks": [
+          { "id": "b3", "type": "field", "path": "customer.nameAr", "label": { "ar": "العميل", "en": "Customer" }, "format": "text", "style": { "bold": true } },
+          { "id": "b4", "type": "field", "path": "customer.addressAr", "label": { "ar": "العنوان", "en": "Address" }, "format": "text" },
+          { "id": "b5", "type": "field", "path": "customer.taxNumber", "label": { "ar": "الرقم الضريبي", "en": "Tax number" }, "format": "text", "visibleWhen": { "path": "customer.taxNumber", "op": "exists" } } ] },
+        { "weight": 1, "blocks": [
+          { "id": "b6", "type": "field", "path": "invoice.number", "label": { "ar": "رقم الفاتورة", "en": "Invoice number" }, "format": "text", "style": { "bold": true } },
+          { "id": "b7", "type": "field", "path": "invoice.issueDate", "label": { "ar": "تاريخ الإصدار", "en": "Issue date" }, "format": "date" },
+          { "id": "b8", "type": "field", "path": "invoice.dueDate", "label": { "ar": "تاريخ الاستحقاق", "en": "Due date" }, "format": "date" } ] } ] },
+      { "id": "b9", "type": "spacer", "heightMm": 4 },
+      { "id": "b10", "type": "table", "path": "invoice.lines", "striped": true, "columns": [
+        { "path": "#", "label": { "ar": "م", "en": "No." }, "weight": 1, "format": "number", "align": "center" },
+        { "path": "descriptionAr", "label": { "ar": "الوصف", "en": "Description" }, "weight": 6, "format": "text" },
+        { "path": "quantity", "label": { "ar": "الكمية", "en": "Quantity" }, "weight": 2, "format": "number", "align": "center" },
+        { "path": "unitPrice", "label": { "ar": "السعر", "en": "Price" }, "weight": 3, "format": "currency", "align": "end" },
+        { "path": "total", "label": { "ar": "الإجمالي", "en": "Total" }, "weight": 3, "format": "currency", "align": "end" } ] },
+      { "id": "b11", "type": "spacer", "heightMm": 4 },
+      { "id": "b12", "type": "columns", "columns": [
+        { "weight": 1, "blocks": [ { "id": "b13", "type": "qr", "path": "invoice.summary", "sizeMm": 25 } ] },
+        { "weight": 2, "blocks": [ { "id": "b14", "type": "totals", "rows": [
+          { "path": "invoice.subtotal", "label": { "ar": "المجموع", "en": "Subtotal" }, "format": "currency" },
+          { "path": "invoice.discount", "label": { "ar": "الخصم", "en": "Discount" }, "format": "currency" },
+          { "path": "invoice.taxAmount", "label": { "ar": "الضريبة", "en": "Tax" }, "format": "currency" },
+          { "path": "invoice.total", "label": { "ar": "الإجمالي", "en": "Total" }, "format": "currency", "strong": true } ] } ] } ] },
+      { "id": "b15", "type": "field", "path": "invoice.notes", "label": { "ar": "ملاحظات", "en": "Notes" }, "format": "text", "visibleWhen": { "path": "invoice.notes", "op": "exists" } }
+    ],
+    "footer": [ { "id": "f1", "type": "line" }, { "id": "f2", "type": "field", "path": "brand.phone", "label": { "ar": "هاتف", "en": "Phone" }, "format": "text", "style": { "align": "center", "size": 8 } } ]
+  }
+}

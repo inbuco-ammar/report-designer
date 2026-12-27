@@ -1,0 +1,32 @@
+{
+  "nameAr": "حديث (إنجليزي)", "nameEn": "Modern (English)",
+  "content": {
+    "schemaVersion": 1, "documentType": "SALES_INVOICE",
+    "page": { "size": "A4", "orientation": "portrait", "direction": "ltr", "language": "en", "marginMm": 15, "pageNumbers": true },
+    "theme": { "primary": "brand", "fontSize": 10 },
+    "header": [
+      { "id": "h1", "type": "columns", "columns": [
+        { "weight": 1, "blocks": [ { "id": "h2", "type": "text", "text": { "ar": "فاتورة", "en": "INVOICE" }, "style": { "size": 26, "bold": true, "color": "brand" } }, { "id": "h3", "type": "field", "path": "invoice.number", "format": "text", "style": { "size": 12 } } ] },
+        { "weight": 1, "blocks": [ { "id": "h4", "type": "image", "source": "brand.logo", "heightMm": 16, "style": { "align": "end" } }, { "id": "h5", "type": "field", "path": "brand.nameEn", "format": "text", "style": { "bold": true, "align": "end" } } ] } ] },
+      { "id": "h6", "type": "spacer", "heightMm": 6 }
+    ],
+    "body": [
+      { "id": "b1", "type": "columns", "columns": [
+        { "weight": 1, "blocks": [ { "id": "b2", "type": "field", "path": "customer.nameEn", "label": { "ar": "إلى", "en": "Bill to" }, "format": "text" }, { "id": "b3", "type": "field", "path": "customer.addressEn", "format": "text" } ] },
+        { "weight": 1, "blocks": [ { "id": "b4", "type": "field", "path": "invoice.issueDate", "label": { "ar": "التاريخ", "en": "Date" }, "format": "date" } ] },
+        { "weight": 1, "blocks": [ { "id": "b5", "type": "field", "path": "invoice.total", "label": { "ar": "المستحق", "en": "Amount due" }, "format": "currency", "style": { "bold": true, "color": "brand" } } ] } ] },
+      { "id": "b6", "type": "spacer", "heightMm": 6 },
+      { "id": "b7", "type": "table", "path": "invoice.lines", "striped": false, "columns": [
+        { "path": "descriptionEn", "label": { "ar": "الوصف", "en": "Description" }, "weight": 6, "format": "text" },
+        { "path": "quantity", "label": { "ar": "الكمية", "en": "Qty" }, "weight": 1, "format": "number", "align": "center" },
+        { "path": "unitPrice", "label": { "ar": "السعر", "en": "Price" }, "weight": 2, "format": "currency", "align": "end" },
+        { "path": "total", "label": { "ar": "الإجمالي", "en": "Total" }, "weight": 2, "format": "currency", "align": "end" } ] },
+      { "id": "b8", "type": "spacer", "heightMm": 4 },
+      { "id": "b9", "type": "totals", "rows": [
+        { "path": "invoice.subtotal", "label": { "ar": "المجموع", "en": "Subtotal" }, "format": "currency" },
+        { "path": "invoice.taxAmount", "label": { "ar": "الضريبة", "en": "Tax" }, "format": "currency" },
+        { "path": "invoice.total", "label": { "ar": "الإجمالي", "en": "Total" }, "format": "currency", "strong": true } ] }
+    ],
+    "footer": [ { "id": "f1", "type": "field", "path": "brand.addressEn", "format": "text", "style": { "align": "center", "size": 8, "color": "#667085" } } ]
+  }
+}
