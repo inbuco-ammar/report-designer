@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { aggregate, groupBy, holds, withCalculated } from './data'
 import { evaluate, parse, problem } from './expression'
 import { format } from './format'
-import { changePaper, emptyDesign, marginsOf, maxMargin, maxSide, pageSize, REPORT, type Block } from './model'
+import { changePaper, paperOf, emptyDesign, marginsOf, maxMargin, maxSide, pageSize, REPORT, type Block } from './model'
 import { blockText, chartText, documentText, fontFamily } from './renderer/fonts'
 import { backgroundBox, fitTurned } from './renderer/pageLook'
 import { inkOn, tableLook } from './renderer/tableLook'
@@ -226,5 +226,15 @@ describe('locks', () => {
   })
   it('does not break when every field is hidden', () => {
     for (const type of ['field', 'qr', 'totals', 'table'] as const) expect(typeof createBlock(type, [])).toBe('string')
+  })
+})
+
+describe('kinds of paper', () => {
+  it('follow from the page, as on the server', () => {
+    const page = emptyDesign('SALES_INVOICE').page
+    const on = (p: object) => paperOf({ ...page, ...p })
+    expect([on({}), on({ size: 'A5' }), on({ size: 'CUSTOM', widthMm: 80, heightMm: 120 })]).toEqual(['SHEET', 'SHEET', 'SHEET'])
+    expect([on({ size: 'ROLL80' }), on({ size: 'CUSTOM', widthMm: 76 })]).toEqual(['ROLL80', 'ROLL80'])
+    expect([on({ size: 'ROLL58' }), on({ size: 'CUSTOM', widthMm: 57 })]).toEqual(['ROLL58', 'ROLL58'])
   })
 })

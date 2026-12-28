@@ -1,8 +1,10 @@
 import { QRCodeSVG } from 'qrcode.react'
 import { createContext, Fragment, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { barPath, encode, QUIET } from '../barcode'
 import { aggregate, get, groupBy, holds, isEmpty, rowsOf, withCalculated, type Data, type Row } from '../data'
 import { format, pick, type Lang } from '../format'
-import { marginsOf, pageSize, SECTIONS, type Block, type BlockOf, type Design, type FreeItem, type Label, type Section, type TableColumn } from '../model'
+import { marginsOf, pageSize, SECTIONS, type Align, type Block, type BlockOf, type Design, type FreeItem, type Label, type Section, type TableColumn } from '../model'
+import { piecesOf, tokensOf } from '../tokens'
 import { Chart } from './Chart'
 import { blockText, chartText, documentText, fontFamily } from './fonts'
 import { backgroundBox, backgroundSource, fitTurned, imageRatio } from './pageLook'
@@ -148,6 +150,53 @@ function Text({ label, stacked }: { label: Label; stacked?: boolean }) {
   return <>{pick(label, lang)}</>
 }
 
+/** Text with its fields filled in. In two languages, each half gets its own dates and words. */
+function Filled({ label, align = 'start' }: { label: Label; align?: Align }) {
+  const { data, lang, rtl, currency, edit } = useContext(RenderContext)
+  const fill = (text: string, one: Lang) => piecesOf(text).map((p, i) => (typeof p === 'string' ? p
+    : <bdi key={i}>{format(get(data, p.path), p.format, one, currency) || (edit ? `{${p.path}}` : '')}</bdi>))
+  if (lang !== 'both') return <>{fill(pick(label, lang), label[lang] ? lang : lang === 'ar' ? 'en' : 'ar')}</>
+  if (!label.ar || !label.en || label.ar === label.en) return <>{fill(label.ar || label.en, label.ar ? 'ar' : 'en')}</>
+  if (!tokensOf(label.ar + label.en).length) return <>{pick(label, lang)}</>
+  // Sentences with values in them get mixed up on one line, so each language has lines of its own, on the same side of the page.
+  const side = align === 'center' ? 'center' : (align === 'start') === rtl ? 'right' : 'left'
+  return <><div dir="rtl" style={{ textAlign: side }}>{fill(label.ar, 'ar')}</div><div dir="ltr" style={{ textAlign: side }}>{fill(label.en, 'en')}</div></>
+}
+
+function Barcode({ block }: { block: BlockOf<'barcode'> }) {
+  const { data, one, edit } = useContext(RenderContext)
+  const value = get(data, block.path)
+  if (isEmpty(value)) return edit ? <div className="pd-placeholder" style={{ height: `${block.heightMm}mm` }}>{one === 'ar' ? 'باركود' : 'Barcode'}</div> : null
+  const code = encode(String(value), block.kind)
+  // A value that cannot be bars is still worth reading.
+  if (!code) return edit ? <div className="pd-placeholder pd-no-barcode" style={{ height: `${block.heightMm}mm` }}><bdi>{String(value)}</bdi></div> : <bdi>{String(value)}</bdi>
+  const width = code.bits.length + 2 * QUIET
+  return (
+    <div className="pd-bars">
+      <svg viewBox={`0 0 ${width} 1`} preserveAspectRatio="none" shapeRendering="crispEdges" role="img" aria-label={code.text} style={{ width: `${width * block.barMm}mm`, height: `${block.heightMm}mm` }}><path d={barPath(code.bits)} /></svg>
+      {block.showValue && <div dir="ltr">{code.text}</div>}
+    </div>
+  )
+}
+
+function Shape({ block }: { block: BlockOf<'shape'> }) {
+  const { primary } = useContext(RenderContext)
+  const color = (c?: string) => (c === 'brand' ? primary : c)
+  const line = block.line === 'none' ? undefined : `${block.lineMm ?? 0.3}mm ${block.lineStyle ?? 'solid'} ${color(block.line) ?? 'var(--pd-shape)'}`
+  const style: CSSProperties = block.shape === 'vline' ? { width: 0, borderInlineStart: line }
+    : { border: line, background: color(block.fill), borderRadius: block.shape === 'ellipse' ? '50%' : block.radiusMm && `${block.radiusMm}mm` }
+  return <div className="pd-shape-box" style={{ height: `${block.heightMm}mm`, ...style }} />
+}
+
+function Signature({ block }: { block: BlockOf<'signature'> }) {
+  const size = { height: `${block.heightMm}mm` }
+  const label = <Text label={block.label} />
+  const picture = block.dataUrl && <img src={block.dataUrl} alt="" />
+  if (block.shape === 'line') return <><div className="pd-sign-line" style={size}>{picture}</div><div>{label}</div></>
+  if (picture) return <div className="pd-sign-picture" style={size}>{picture}</div>
+  return <div className={`pd-sign-place pd-sign-${block.shape}`} style={block.shape === 'circle' ? { ...size, width: size.height } : size}><span>{label}</span></div>
+}
+
 function Content({ block }: { block: Block }): ReactNode {
   const ctx = useContext(RenderContext)
   const { data, one, currency, edit, primary } = ctx
@@ -155,10 +204,12 @@ function Content({ block }: { block: Block }): ReactNode {
 
   switch (block.type) {
     case 'text':
-      return <Text label={block.text} />
+      return <Filled label={block.text} align={block.style?.align} />
     case 'field': {
       const value = show(get(data, block.path), block.format)
       const name = block.label && pick(block.label, ctx.lang)
+      if (block.format === 'words' && ctx.lang === 'both' && value)
+        return <>{name && <span className="pd-label">{name}: </span>}<bdi>{value}</bdi><br /><bdi>{format(get(data, block.path), 'words', 'en', currency)}</bdi></>
       return <>{name && <span className="pd-label">{name}: </span>}<bdi>{value || (edit ? `{${block.path}}` : '')}</bdi></>
     }
     case 'image': {
@@ -201,6 +252,9 @@ function Content({ block }: { block: Block }): ReactNode {
       const value = get(data, block.path)
       return isEmpty(value) ? null : <QRCodeSVG value={String(value)} style={{ width: `${block.sizeMm}mm`, height: `${block.sizeMm}mm` }} level="M" />
     }
+    case 'barcode': return <Barcode block={block} />
+    case 'shape': return <Shape block={block} />
+    case 'signature': return <Signature block={block} />
     case 'pageBreak': return edit ? <div className="pd-break-mark">{one === 'ar' ? 'صفحة جديدة' : 'New page'}</div> : null
   }
 }

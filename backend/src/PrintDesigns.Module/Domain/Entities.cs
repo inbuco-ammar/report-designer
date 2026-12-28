@@ -27,6 +27,8 @@ public sealed class PrintDesign
 
     /// <summary>0 until first published.</summary>
     public int PublishedVersion { get; set; }
+    /// <summary>Of the published version. See <see cref="PrintPaper"/>.</summary>
+    public string? Paper { get; set; }
 
     public long? CopiedFromGlobalId { get; set; }
     public int? CopiedFromGlobalVersion { get; set; }
@@ -46,10 +48,13 @@ public sealed class PrintDesignVersion
     public DateTime PublishedAt { get; set; }
 }
 
-/// <summary>The design a tenant uses for a document type, pinned to one version.</summary>
+/// <summary>The design a tenant uses for a document type on one kind of paper, pinned to one version.</summary>
 public sealed class PrintDesignChoice
 {
     public required string DocumentType { get; set; }
+    public required string Paper { get; set; }
+    /// <summary>Printed when nobody asks for a certain paper. Without one it is the sheet.</summary>
+    public bool IsMain { get; set; }
     public required string Source { get; set; }
     public long DesignId { get; set; }
     public int Version { get; set; }
@@ -61,6 +66,8 @@ public sealed class PrintDocumentDesign
 {
     public required string DocumentType { get; set; }
     public long DocumentId { get; set; }
+    /// <summary>On other paper the document still uses the usual design.</summary>
+    public required string Paper { get; set; }
     public required string Source { get; set; }
     public long DesignId { get; set; }
     public int Version { get; set; }
@@ -91,10 +98,11 @@ public sealed class CustomFieldValue
     public required string FieldValue { get; set; }
 }
 
-/// <summary>The frozen result of issuing a document. Reprints return this file.</summary>
+/// <summary>The frozen result of issuing a document, one for each kind of paper. The first one is the main one. Reprints return this file.</summary>
 public sealed class IssuedDocument
 {
     public long Id { get; set; }
+    public required string Paper { get; set; }
     public required string DocumentType { get; set; }
     public long DocumentId { get; set; }
     public required string DocumentNumber { get; set; }

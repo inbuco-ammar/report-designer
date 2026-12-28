@@ -6,12 +6,16 @@ type Snapshot = { design: Design; nameAr: string; nameEn: string }
 export type Mode = 'free' | 'lock' | 'copy'
 type State = Snapshot & {
   mode: Mode
+  /** The block whose properties are shown: the last one of the selection. */
   selected: string | null
+  selection: string[]
   past: Snapshot[]; future: Snapshot[]
   /** Goes up on every change. Autosave compares it with what it last sent. */
   edits: number
   load: (s: Snapshot, mode?: Mode) => void
-  select: (id: string | null) => void
+  /** With `add`, the block joins the selection, or leaves it when it was in it. */
+  select: (id: string | null, add?: boolean) => void
+  selectAll: (ids: string[]) => void
   /** Changes with the same key in quick succession, such as typing, undo as one step. */
   change: (fn: (d: Design) => void, key?: string) => void
   rename: (names: { nameAr: string; nameEn: string }) => void
@@ -22,6 +26,7 @@ type State = Snapshot & {
 const LIMIT = 100
 let lastKey: string | undefined
 let lastAt = 0
+const picked = (selection: string[]) => ({ selection, selected: selection.at(-1) ?? null })
 const shot = (s: State): Snapshot => ({ design: s.design, nameAr: s.nameAr, nameEn: s.nameEn })
 
 export const useDesigner = create<State>((set) => {
@@ -32,9 +37,10 @@ export const useDesigner = create<State>((set) => {
     return { past: merge ? s.past : [...s.past.slice(-LIMIT), shot(s)], future: [], edits: s.edits + 1 }
   }
   return {
-    mode: 'free', design: null!, nameAr: '', nameEn: '', selected: null, past: [], future: [], edits: 0,
-    load: (s, mode = 'free') => { lastKey = undefined; set({ ...s, mode, selected: null, past: [], future: [], edits: 0 }) },
-    select: (selected) => set({ selected }),
+    mode: 'free', design: null!, nameAr: '', nameEn: '', selected: null, selection: [], past: [], future: [], edits: 0,
+    load: (s, mode = 'free') => { lastKey = undefined; set({ ...s, mode, selected: null, selection: [], past: [], future: [], edits: 0 }) },
+    select: (id, add) => set((s) => picked(!id ? [] : !add ? [id] : s.selection.includes(id) ? s.selection.filter((x) => x !== id) : [...s.selection, id])),
+    selectAll: (ids) => set(picked(ids)),
     change: (fn, key) => set((s) => { const design = structuredClone(s.design); fn(design); return { ...remember(s, key), design } }),
     rename: (names) => set((s) => ({ ...remember(s, 'name'), ...names })),
     undo: () => set((s) => { lastKey = undefined; const p = s.past.at(-1); return p ? { ...p, past: s.past.slice(0, -1), future: [shot(s), ...s.future], edits: s.edits + 1 } : s }),

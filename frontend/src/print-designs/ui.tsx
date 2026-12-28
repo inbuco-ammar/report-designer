@@ -66,21 +66,32 @@ export function Check({ label, checked, disabled, onChange }: { label: string; c
   return <label className={cx('flex items-center gap-2 text-sm', disabled ? 'opacity-45' : 'cursor-pointer')}><input type="checkbox" className="size-4 shrink-0 accent-brand" disabled={disabled} checked={checked} onChange={(e) => onChange(e.target.checked)} />{label}</label>
 }
 
-export function LabelInput({ value, onChange, compact }: { value: Label; onChange: (v: Label) => void; compact?: boolean }) {
+/** One of a few large choices, each with a line that explains it. */
+export function ChoiceCard({ name, title, hint, checked, onChoose }: { name: string; title: string; hint?: string; checked: boolean; onChoose: () => void }) {
+  return (
+    <label className={cx('flex cursor-pointer items-start gap-2.5 rounded-xl border p-3 has-focus-visible:outline-2 has-focus-visible:outline-brand', checked ? 'border-brand bg-brand/10' : 'border-line hover:border-brand')}>
+      <input type="radio" name={name} className="mt-0.5 size-4 shrink-0 accent-brand" checked={checked} onChange={onChoose} />
+      <span className="min-w-0"><span className="block text-sm font-medium">{title}</span>{hint && <span className="mt-0.5 block text-xs text-muted">{hint}</span>}</span>
+    </label>
+  )
+}
+
+export function LabelInput({ value, onChange, compact, maxLength }: { value: Label; onChange: (v: Label) => void; compact?: boolean; maxLength?: number }) {
   return (
     <div className={compact ? 'grid grid-cols-2 gap-1.5' : 'space-y-1.5'}>
-      <Input dir="rtl" placeholder={t('arabic')} aria-label={t('arabic')} value={value.ar} onChange={(e) => onChange({ ...value, ar: e.target.value })} />
-      <Input dir="ltr" placeholder={t('english')} aria-label={t('english')} value={value.en} onChange={(e) => onChange({ ...value, en: e.target.value })} />
+      <Input dir="rtl" maxLength={maxLength} placeholder={t('arabic')} aria-label={t('arabic')} value={value.ar} onChange={(e) => onChange({ ...value, ar: e.target.value })} />
+      <Input dir="ltr" maxLength={maxLength} placeholder={t('english')} aria-label={t('english')} value={value.en} onChange={(e) => onChange({ ...value, en: e.target.value })} />
     </div>
   )
 }
 
-export function ColorInput({ value, onChange, brand = true }: { value?: string; onChange: (v: string | undefined) => void; brand?: boolean }) {
+/** `empty` names the choice without a colour, where that is something else than automatic. */
+export function ColorInput({ value, onChange, brand = true, empty = t('auto') }: { value?: string; onChange: (v: string | undefined) => void; brand?: boolean; empty?: string }) {
   const kind = value === undefined ? 'auto' : value === 'brand' ? 'brand' : 'custom'
   return (
     <div className="flex gap-1.5">
       <Select value={kind} onChange={(e) => onChange(e.target.value === 'auto' ? undefined : e.target.value === 'brand' ? 'brand' : '#344054')}>
-        <option value="auto">{t('auto')}</option>
+        <option value="auto">{empty}</option>
         {brand && <option value="brand">{t('brandColor')}</option>}
         <option value="custom">{t('custom')}</option>
       </Select>
@@ -145,6 +156,16 @@ export function Toasts() {
       {list.map((x) => <div key={x.id} className={cx('max-w-xl rounded-lg px-4 py-2 text-sm text-white shadow-lg', x.bad ? 'bg-red-700' : 'bg-gray-800')}>{x.text}</div>)}
     </div>
   )
+}
+
+/** Hands a finished file to the browser. Windows refuses some signs in a file name. */
+export function saveFile(file: Blob, name: string) {
+  const url = URL.createObjectURL(file), a = document.createElement('a')
+  a.href = url
+  a.download = name.replace(/[\\/:*?"<>|]+/g, ' ').trim()
+  a.click()
+  // The download still reads the address after click() returns.
+  setTimeout(() => URL.revokeObjectURL(url), 60_000)
 }
 
 /** Shows a PDF that is still being made, then the file itself. */

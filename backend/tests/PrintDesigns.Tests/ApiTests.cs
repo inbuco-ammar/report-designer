@@ -18,6 +18,8 @@ public sealed class FakePdf : IPdfRenderer
 
 public sealed class Host : WebApplicationFactory<Program>
 {
+    /// <summary>Where this host keeps its databases.</summary>
+    public string Data => _data;
     private readonly string _data = Directory.CreateTempSubdirectory("print-designs-").FullName;
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)

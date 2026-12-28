@@ -22,6 +22,49 @@ Already there: logo position and size, main colour, text, background and border 
   - **Limits.** Locks hold for copies only: a tenant can still design from blank. A lock added later does not reach copies made earlier. Hiding is for all tenants together, not for one.
 - [x] 6. **A design for one invoice.** Added on 27 December 2026 at the user's request. The invoices page has a list next to each invoice: the usual design, the tenant's own published invoice designs, or a general one. The choice is pinned to a version like the usual one: the tenant's own design follows each publish, and a general design offers its newer version in the list. An issued invoice cannot change. A design cannot be archived while an invoice that is not issued uses it. Table `PRINT_DOCUMENT_DESIGN` in the tenant schema.
 
+## Ideas from other designers
+
+Looked at the public trial of Stimulsoft's designer on 28 December 2026, for ideas only. Nothing of its code, icons or templates is used.
+
+- [x] **Group 1: easier designing.** Done on 28 December 2026, at the user's request. Only the front end changed; the design format and the server did not.
+  - Rulers in millimetres. The upper one counts from the margin where reading starts, the one at the side from the free area being worked in.
+  - Snapping in free areas to the edges and centres of other elements and of the area, or to a 5 mm grid. Alt switches it off while dragging.
+  - Several elements at once (Ctrl or Shift and click, Ctrl+A): move, remove, copy, align, space evenly, same size.
+  - Stacking order in free areas, copy and paste (also into another design), copying only the look.
+  - A "Contents" tab with every element of the page.
+  - A checker, always on, and shown before publishing when it found something: text or elements cut off, tables that are too wide, elements outside their area, empty text or areas, missing pictures, pale text, fields that are gone. It measures with the data on the screen, so longer texts in a real invoice can still be cut off.
+  - Limits: aligning and stacking work inside one free area. The clipboard lasts until the page is reloaded.
+  - Code: `designer/arrange.ts`, `actions.ts`, `check.ts`, `Rulers.tsx`, `Outline.tsx`, `Checker.tsx`, `Toolbar.tsx`.
+- [x] **Small screens and side panels.** Done on 28 December 2026, at the user's request. Both side panels of the designer can be closed and opened, and the browser remembers it. The properties start open. From 768 to 1023 px the blocks start closed. On a phone the panels lie over the page, start closed, and a tap adds a block (no dragging from the list). The zoom fits the page to the window unless a percentage is chosen. Checked at 375, 768 and 1024 px in the browser with touch emulation, not on a real phone.
+- [x] **A design for each printer.** Done on 28 December 2026, at the user's request. A tenant has one usual design for sheets, one for 80 mm and one for 58 mm receipts, chosen on the gallery page.
+  - The paper follows from the page size of the design (`PrintPaper.cs`). A custom roll up to 65 mm wide counts as 58 mm, a wider one as 80 mm.
+  - One paper is the main one: it is printed when nobody asks for a certain paper. It is the sheet until the tenant changes it.
+  - The invoices page has "Print on", which each device remembers, for a till next to an office computer. The API takes `?paper=SHEET|ROLL80|ROLL58`.
+  - A design chosen for one invoice counts only for its own paper.
+  - Issuing keeps a file for the main paper and for each paper that the tenant chose a design for. Paper asked for later is made once from the data of the day of issue, and then kept.
+  - When a new version of a design is for other paper, the usual design stays on the old version.
+  - New columns: `PAPER` in four tables and `IS_MAIN` in `PRINT_DESIGN_CHOICE`. The Oracle scripts are up to date. `ExampleUpgrade.cs` updates older example data only.
+- [x] **Group 2: new elements.** Done on 28 December 2026.
+  - Fields inside text: a text can hold fields, picked from a list. The person sees names, `{رقم الفاتورة}`, and the design keeps paths, `{invoice.number}` or `{invoice.total:currency}` (`tokens.ts`, `TextFields.cs`). Hidden fields, locks and "field in use" count these too. In two languages, each language gets its own lines.
+  - Amount in words, Arabic and English, for a field or inside text (`words.ts`). Only for amounts. 21 currencies have their names; any other is written as a number in words with its code. The wording starts from the printed figures, so the two always agree. An accountant should read the Arabic wording once.
+  - Barcode: Code 128 and EAN-13 (`barcode.ts`, with the MIT library jsbarcode). A value that cannot be a barcode is printed as text, and the checker says so. It also warns about bars under 0.19 mm. Read back from the PDF with a software decoder, not with a real scanner.
+  - Signature or stamp: a line, a circle or a box, with an optional picture. A picture is printed on every document that uses the design, issued or not.
+  - Shapes: rectangle, ellipse, vertical line. In a free area a shape fills its box, and a new one goes behind the rest.
+  - Ready design "Official with signature and stamp" (`6-official.json`) uses all of them. The example adds missing ready designs at every start.
+  - No database change.
+- [x] **Group 3: output and start.** Done on 28 December 2026.
+  - Excel export of a report, next to PDF on the report page (`excel.ts`, with the MIT library fflate for the zip). The file is made in the browser from the same data as the page, so the server needs no Excel.
+    - The first sheet has the company, the period, the other questions and the KPI cards. Every table, pivot table and chart has a sheet of its own, right to left for an Arabic report.
+    - Numbers and dates are real values with formats. Totals are formulas that follow Excel's filter. Text can never become a formula.
+    - A group heading becomes a column, so the subtotals of groups are not in the file: filter by the column to see them. Charts come as their figures, not as Excel charts. Colours by value stay in the PDF.
+    - The screen and PDF show up to 5,000 rows, a file takes up to 50,000 (`MaxExportRows`), and says so when there are more.
+    - Only reports. A list of invoices is a report on the "Invoices" source.
+  - Step-by-step start (`wizard.ts`, `ReportWizard.tsx`), from "New report" on the reports page and from "New design": data, content (summary or list), period and questions, look and name, with a live preview. The result is an ordinary design. A tenant can publish it at once or open it in the designer; the platform admin always opens it in the designer.
+  - It does not add up averages, and it uses only the fields that the admin has left visible.
+  - The report page now makes a wide page smaller to fit the window.
+  - Checked: 38 files opened in Excel 16 without repair and with the same totals after recalculation. Not opened in LibreOffice or Google Sheets.
+  - No database change.
+
 ## 1. Decisions
 
 - Build a complete example here first, then merge it into the main project.
@@ -36,13 +79,14 @@ Already there: logo position and size, main colour, text, background and border 
 | Platform admin | Design general invoices and reports with sample data, publish versions, archive |
 | Platform admin | Hide fields from tenants, and lock parts of a general design |
 | Tenant | Use a general design with its own logo and colours, copy and edit it, or design from blank |
+| Tenant | Choose a design for sheets and for each receipt printer (80 and 58 mm) |
 | Tenant | Choose another design for a single invoice |
-| Tenant | Run reports on its own data, on screen or as PDF |
+| Tenant | Start a report step by step, and run reports on its own data, on screen, as PDF or as an Excel file |
 | Tenant | Add its own fields to invoices, and issue an invoice so that its PDF never changes |
 
-**Designer.** Drag and drop, free placement in millimetres, undo and redo, autosave, zoom, PDF preview, Arabic and English, light and dark.
+**Designer.** Drag and drop, free placement in millimetres with rulers and snapping, several elements at once, copy and paste, a checker before publishing, undo and redo, autosave, zoom, PDF preview, Arabic and English, light and dark.
 
-**Blocks.** Text, field, table (grouping up to three levels, subtotals, colours by value), pivot table, chart (column, horizontal bar, stacked, line, area, pie, donut), KPI card, totals, image or logo, columns, free area, QR code, line, space, page break. Any block can have a condition for when it appears.
+**Blocks.** Text (with fields in it), field, barcode, signature or stamp, shape, table (grouping up to three levels, subtotals, colours by value), pivot table, chart (column, horizontal bar, stacked, line, area, pie, donut), KPI card, totals, image or logo, columns, free area, QR code, line, space, page break. Any block can have a condition for when it appears.
 
 **Report data.** Several datasets in one report, each with columns, summaries, filters, sorting and a row limit. Parameters asked for at run time. Calculated fields with a small formula language.
 
@@ -103,7 +147,7 @@ Cleaned on 27 December 2026: the PDF browser's profiles, test databases, trial P
 
 ## 7. Not built
 
-Excel export, barcodes, scheduled or emailed reports, drill-down from one report to another, joining two sources in one dataset, a different design per branch, ZATCA e-invoice format.
+An invoice as an Excel file, real Excel charts, barcodes in table rows, scheduled or emailed reports, drill-down from one report to another, joining two sources in one dataset, a different design per branch, ZATCA e-invoice format.
 
 ## 8. Open questions
 

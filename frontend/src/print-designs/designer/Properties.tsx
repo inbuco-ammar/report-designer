@@ -1,14 +1,17 @@
 import { Lock, Plus, X } from 'lucide-react'
-import { useState, type ReactNode } from 'react'
+import { useRef, useState, type ReactNode } from 'react'
 import {
   formatOf, isNumeric, REPORT, type Agg, type Block, type BlockOf, type ChartKind, type Condition, type Design, type Field, type Format, type Op, type Style,
   changePaper, FONTS, isSheet, marginsOf, maxSide, PARTS, settleMargins, type Background, type FontName, type Watermark, maxMargin, pageSize, type PaperSize, type TableLook,
 } from '../model'
 import { pagePicture } from './image'
+import { BARCODES } from '../barcode'
+import { tokenText, withNames, withPaths } from '../tokens'
 import { SERIES_COLORS } from '../renderer/Chart'
 import { fieldLabel, t, type Key } from '../strings'
 import { Button, Check, ColorInput, IconButton, Input, LabelInput, NumberInput, SizeInput, Row, Select } from '../ui'
 import { useDesigner } from './store'
+import { ArrangeTools } from './Toolbar'
 import { find, frozen } from './tree'
 
 const FORMATS: Format[] = ['text', 'number', 'currency', 'date', 'percent']
@@ -35,6 +38,7 @@ export function Properties({ fields }: { fields: Field[] }) {
   const selected = useDesigner((s) => s.selected)
   const f = selected ? find(design, selected) : undefined
   const mode = useDesigner((s) => s.mode)
+  const selection = useDesigner((s) => s.selection)
   const change = useDesigner((s) => s.change)
   const lock = mode === 'lock' && (
     <Group title={t('lockTitle')}>
@@ -47,6 +51,11 @@ export function Properties({ fields }: { fields: Field[] }) {
       <p className="text-xs text-muted">{t(f ? 'lockBlockHint' : 'lockPageHint')}</p>
     </Group>
   )
+  const chosen = selection.map((id) => find(design, id)).filter((x) => !!x)
+  if (chosen.length > 1) {
+    const together = chosen.every((x) => x.free && x.free.parent.id === chosen[0].free?.parent.id)
+    return <Group title={t('manySelected', { n: chosen.length })}>{together ? <ArrangeTools count={chosen.length} /> : <p className="text-xs text-muted">{t('manyHint')}</p>}</Group>
+  }
   if (mode === 'copy' && (f ? frozen(design, f.block.id) : design.pageLocked))
     return <div className="flex gap-2 p-4 text-sm text-muted"><Lock size={16} className="mt-0.5 shrink-0" /><p>{t(f && !f.block.locked ? 'lockedInside' : f ? 'lockedHint' : 'lockedPage')}</p></div>
   if (!f) return <>{lock}<PageProperties fields={fields.filter((x) => x.type !== 'list')} /></>
@@ -189,17 +198,18 @@ function useBlock<T extends Block>(block: T) {
 
 function BlockProperties({ block, fields, free }: { block: Block; fields: Field[]; free?: { x: number; y: number; w: number; h: number } }) {
   const change = useDesigner((s) => s.change)
-  const styled = !['spacer', 'pageBreak', 'line'].includes(block.type)
+  const styled = !['spacer', 'pageBreak', 'line', 'shape'].includes(block.type)
   return (
     <>
-      <Group title={t(`block.${block.type}` as Key)}><Editor block={block} fields={fields} /></Group>
+      <Group title={t(`block.${block.type}` as Key)}><Editor block={block} fields={fields} free={!!free} /></Group>
       {free && (
         <Group title={t('position')}>
           <div className="grid grid-cols-4 gap-1.5" dir="ltr">
             {(['x', 'y', 'w', 'h'] as const).map((k) => (
-              <Row key={k} label={k.toUpperCase()}><NumberInput value={free[k]} min={k === 'w' ? 2 : k === 'h' ? 1 : 0} max={280} onChange={(n) => change((d) => { const f = find(d, block.id)?.free; if (f) f.item[k] = n }, `${block.id}.${k}`)} /></Row>
+              <Row key={k} label={k.toUpperCase()}><NumberInput step={0.5} value={free[k]} min={k === 'w' ? 2 : k === 'h' ? 1 : 0} max={280} onChange={(n) => change((d) => { const f = find(d, block.id)?.free; if (f) f.item[k] = n }, `${block.id}.${k}`)} /></Row>
             ))}
           </div>
+          <ArrangeTools count={1} />
         </Group>
       )}
       {(block.type === 'table' || block.type === 'pivot' || block.type === 'totals') && <TableLookEditor block={block} />}
@@ -313,14 +323,14 @@ function ConditionEditor({ block, fields }: { block: Block; fields: Field[] }) {
   )
 }
 
-const FormatRow = ({ value, onChange }: { value: Format; onChange: (f: Format) => void }) => (
-  <Row label={t('formatAs')}><Select value={value} onChange={(e) => onChange(e.target.value as Format)}><Options prefix="format" list={FORMATS} /></Select></Row>
+const FormatRow = ({ value, words, onChange }: { value: Format; words?: boolean; onChange: (f: Format) => void }) => (
+  <Row label={t('formatAs')}><Select value={value} onChange={(e) => onChange(e.target.value as Format)}><Options prefix="format" list={words || value === 'words' ? [...FORMATS, 'words'] : FORMATS} /></Select></Row>
 )
 
-function Editor({ block, fields }: { block: Block; fields: Field[] }): ReactNode {
+function Editor({ block, fields, free }: { block: Block; fields: Field[]; free: boolean }): ReactNode {
   const single = fields.filter((f) => f.type !== 'list')
   switch (block.type) {
-    case 'text': return <TextEditor block={block} />
+    case 'text': return <TextEditor block={block} fields={single} />
     case 'field': return <FieldEditor block={block} fields={single} />
     case 'image': return <ImageEditor block={block} />
     case 'table': return <TableEditor block={block} fields={fields} />
@@ -332,16 +342,54 @@ function Editor({ block, fields }: { block: Block; fields: Field[] }): ReactNode
     case 'pivot': return <PivotEditor block={block} fields={fields} />
     case 'spacer': return <SpacerEditor block={block} />
     case 'qr': return <QrEditor block={block} fields={single} />
+    case 'barcode': return <BarcodeEditor block={block} fields={single} />
+    case 'shape': return <ShapeEditor block={block} free={free} />
+    case 'signature': return <SignatureEditor block={block} />
     case 'line': case 'pageBreak': return null
   }
 }
 
-function TextEditor({ block }: { block: BlockOf<'text'> }) {
+/** Text with fields in it. The fields are shown by their names and kept by their paths. */
+function TextEditor({ block, fields }: { block: BlockOf<'text'>; fields: Field[] }) {
   const set = useBlock(block)
+  const language = useDesigner((s) => s.design.page.language)
+  const boxes = { ar: useRef<HTMLTextAreaElement>(null), en: useRef<HTMLTextAreaElement>(null) }
+  const last = useRef<'ar' | 'en'>(language === 'en' ? 'en' : 'ar')
+  const formatName = (f: Format) => t(`format.${f}`)
+  const shown = (l: 'ar' | 'en') => withNames(block.text[l], fields, l, formatName)
+  const write = (l: 'ar' | 'en', text: string, key?: string) => {
+    const stored = withPaths(text, fields, l, formatName)
+    if (stored.length <= 2000) set((b) => { b.text[l] = stored }, key)
+  }
+  const insert = (choice: string) => {
+    const [path, words] = choice.split(':')
+    const f = fields.find((x) => x.path === path)
+    if (!f) return
+    const l = last.current, box = boxes[l].current!
+    const name = withNames(tokenText({ path, format: words ? 'words' : formatOf(f.type) }), fields, l, formatName)
+    const [from, to] = [box.selectionStart, box.selectionEnd]
+    write(l, box.value.slice(0, from) + name + box.value.slice(to))
+    requestAnimationFrame(() => { box.focus(); box.setSelectionRange(from + name.length, from + name.length) })
+  }
   const area = 'w-full rounded-lg border border-line bg-field px-2.5 py-1.5 text-sm focus:border-brand focus:outline-none'
-  return (['ar', 'en'] as const).map((l) => (
-    <Row key={l} label={t(l === 'ar' ? 'arabic' : 'english')}><textarea dir={l === 'ar' ? 'rtl' : 'ltr'} rows={3} maxLength={2000} className={area} value={block.text[l]} onChange={(e) => set((b) => { b.text[l] = e.target.value }, l)} /></Row>
-  ))
+  return (
+    <>
+      {(['ar', 'en'] as const).map((l) => (
+        <Row key={l} label={t(l === 'ar' ? 'arabic' : 'english')}><textarea ref={boxes[l]} dir={l === 'ar' ? 'rtl' : 'ltr'} rows={3} maxLength={2000} className={area} value={shown(l)} onFocus={() => { last.current = l }} onChange={(e) => write(l, e.target.value, l)} /></Row>
+      ))}
+      {fields.length > 0 && (
+        <Row label={t('insertField')} hint={t('insertFieldHint')}>
+          <Select value="" onChange={(e) => insert(e.target.value)}>
+            <option value="">{t('chooseField')}</option>
+            {fields.flatMap((f) => [
+              <option key={f.path} value={f.path}>{fieldLabel(f)}</option>,
+              ...(f.type === 'currency' ? [<option key={`${f.path}:words`} value={`${f.path}:words`}>{fieldLabel(f)}: {formatName('words')}</option>] : []),
+            ])}
+          </Select>
+        </Row>
+      )}
+    </>
+  )
 }
 
 function FieldEditor({ block, fields }: { block: BlockOf<'field'>; fields: Field[] }) {
@@ -358,13 +406,13 @@ function FieldEditor({ block, fields }: { block: BlockOf<'field'>; fields: Field
         else delete b.label
       })} />
       {block.label && <LabelInput value={block.label} onChange={(l) => set((b) => { b.label = l }, 'label')} />}
-      <FormatRow value={block.format} onChange={(f) => set((b) => { b.format = f })} />
+      <FormatRow value={block.format} words={fields.some((f) => f.path === block.path && f.type === 'currency')} onChange={(f) => set((b) => { b.format = f })} />
+      {block.format === 'words' && <p className="text-xs text-muted">{t('wordsHint')}</p>}
     </>
   )
 }
 
-function ImageEditor({ block }: { block: BlockOf<'image'> }) {
-  const set = useBlock(block)
+function PictureInput({ label, hint, onPick }: { label: string; hint?: string; onPick: (dataUrl: string) => void }) {
   const [bad, setBad] = useState(false)
   const pick = (file?: File) => {
     if (!file) return
@@ -372,12 +420,17 @@ function ImageEditor({ block }: { block: BlockOf<'image'> }) {
     setBad(!ok)
     if (!ok) return
     const reader = new FileReader()
-    reader.onload = () => set((b) => { b.source = 'upload'; b.dataUrl = reader.result as string })
+    reader.onload = () => onPick(reader.result as string)
     reader.readAsDataURL(file)
   }
+  return <Row label={label} error={bad ? t('imageBad') : undefined} hint={hint ?? t('imageBad')}><input type="file" accept="image/png,image/jpeg" className="w-full text-xs" onChange={(e) => { pick(e.target.files?.[0]); e.target.value = '' }} /></Row>
+}
+
+function ImageEditor({ block }: { block: BlockOf<'image'> }) {
+  const set = useBlock(block)
   return (
     <>
-      <Row label={t('imageSource')} error={bad ? t('imageBad') : undefined} hint={t('imageBad')}><input type="file" accept="image/png,image/jpeg" className="w-full text-xs" onChange={(e) => pick(e.target.files?.[0])} /></Row>
+      <PictureInput label={t('imageSource')} onPick={(dataUrl) => set((b) => { b.source = 'upload'; b.dataUrl = dataUrl })} />
       {block.source === 'upload' && <Button onClick={() => set((b) => { b.source = 'brand.logo'; delete b.dataUrl })}>{t('logo')}</Button>}
       <Row label={t('height')}><NumberInput value={block.heightMm} min={5} max={120} onChange={(n) => set((b) => { b.heightMm = n }, 'height')} /></Row>
     </>
@@ -400,6 +453,61 @@ function QrEditor({ block, fields }: { block: BlockOf<'qr'>; fields: Field[] }) 
     <>
       <Row label={t('field')}><FieldSelect fields={fields} value={block.path} onChange={(p) => set((b) => { b.path = p })} /></Row>
       <Row label={t('height')}><NumberInput value={block.sizeMm} min={10} max={80} onChange={(n) => set((b) => { b.sizeMm = n }, 'size')} /></Row>
+    </>
+  )
+}
+
+function BarcodeEditor({ block, fields }: { block: BlockOf<'barcode'>; fields: Field[] }) {
+  const set = useBlock(block)
+  return (
+    <>
+      <Row label={t('field')}><FieldSelect fields={fields} value={block.path} onChange={(p) => set((b) => { b.path = p })} /></Row>
+      <Row label={t('barcodeKind')} hint={t(`barcodeHint.${block.kind}`)}><Select value={block.kind} onChange={(e) => set((b) => { b.kind = e.target.value as typeof b.kind })}><Options prefix="barcode" list={BARCODES} /></Select></Row>
+      <div className="grid grid-cols-2 gap-3">
+        <Row label={t('height')}><NumberInput value={block.heightMm} min={5} max={60} onChange={(n) => set((b) => { b.heightMm = n }, 'height')} /></Row>
+        <Row label={t('barWidth')}><NumberInput value={block.barMm} min={0.15} max={1} step={0.05} onChange={(n) => set((b) => { b.barMm = n }, 'bar')} /></Row>
+      </div>
+      <Check label={t('barcodeText')} checked={!!block.showValue} onChange={(on) => set((b) => { b.showValue = on })} />
+    </>
+  )
+}
+
+function ShapeEditor({ block, free }: { block: BlockOf<'shape'>; free: boolean }) {
+  const set = useBlock(block)
+  return (
+    <>
+      <Row label={t('shapeKind')}><Select value={block.shape} onChange={(e) => set((b) => { b.shape = e.target.value as typeof b.shape })}><Options prefix="shape" list={['rect', 'ellipse', 'vline']} /></Select></Row>
+      {!free && <Row label={t('height')} hint={t('shapeHint')}><NumberInput value={block.heightMm} min={2} max={250} onChange={(n) => set((b) => { b.heightMm = n }, 'height')} /></Row>}
+      <Check label={t('shapeLine')} checked={block.line !== 'none'} onChange={(on) => set((b) => { if (on) delete b.line; else b.line = 'none' })} />
+      {block.line !== 'none' && (
+        <>
+          <Row label={t('lineColor')}><ColorInput value={block.line} onChange={(c) => set((b) => { if (c) b.line = c; else delete b.line }, 'line')} /></Row>
+          <div className="grid grid-cols-2 gap-3">
+            <Row label={t('lineStyle')}><Select value={block.lineStyle ?? 'solid'} onChange={(e) => set((b) => { b.lineStyle = e.target.value as typeof b.lineStyle })}><Options prefix="lineStyle" list={['solid', 'dashed', 'dotted']} /></Select></Row>
+            <Row label={t('lineWidth')}><NumberInput value={block.lineMm ?? 0.3} min={0.1} max={5} step={0.1} onChange={(n) => set((b) => { b.lineMm = n }, 'lineMm')} /></Row>
+          </div>
+        </>
+      )}
+      {block.shape !== 'vline' && <Row label={t('shapeFill')}><ColorInput empty={t('none')} value={block.fill} onChange={(c) => set((b) => { if (c) b.fill = c; else delete b.fill }, 'fill')} /></Row>}
+      {block.shape === 'rect' && <Row label={t('radius')}><NumberInput value={block.radiusMm ?? 0} min={0} max={50} step={0.5} onChange={(n) => set((b) => { if (n) b.radiusMm = n; else delete b.radiusMm }, 'radius')} /></Row>}
+    </>
+  )
+}
+
+function SignatureEditor({ block }: { block: BlockOf<'signature'> }) {
+  const set = useBlock(block)
+  return (
+    <>
+      <Row label={t('signShape')}><Select value={block.shape} onChange={(e) => set((b) => {
+        b.shape = e.target.value as typeof b.shape
+        // The first text follows the shape, until somebody writes another one.
+        const usual = [{ ar: 'التوقيع', en: 'Signature' }, { ar: 'الختم', en: 'Stamp' }]
+        if (usual.some((l) => l.ar === b.label.ar && l.en === b.label.en)) b.label = usual[b.shape === 'line' ? 0 : 1]
+      })}><Options prefix="sign" list={['line', 'circle', 'box']} /></Select></Row>
+      <LabelInput value={block.label} onChange={(l) => set((b) => { b.label = l }, 'label')} />
+      <Row label={t('height')}><NumberInput value={block.heightMm} min={5} max={80} onChange={(n) => set((b) => { b.heightMm = n }, 'height')} /></Row>
+      <PictureInput label={t('signPicture')} hint={t('signPictureHint')} onPick={(dataUrl) => set((b) => { b.dataUrl = dataUrl })} />
+      {block.dataUrl && <Button look="ghost" onClick={() => set((b) => { delete b.dataUrl })}><X size={14} />{t('removePicture')}</Button>}
     </>
   )
 }

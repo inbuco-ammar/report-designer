@@ -1,15 +1,18 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Copy, Eye, FileCheck2, FileDown, Lock, Play, Plus, SquarePen, Trash2 } from 'lucide-react'
+import { Copy, Eye, FileCheck2, FileDown, FileSpreadsheet, Lock, Play, Plus, SquarePen, Trash2 } from 'lucide-react'
 import { useState } from 'react'
 import { useNavigate, useParams } from 'react-router'
-import { designsApi, errorText, tenantApi, type DocumentRow, type GalleryItem, type ParamValues } from '../api'
+import { designsApi, errorText, EXCEL_ROWS, tenantApi, type Choice, type DocumentRow, type GalleryItem, type ParamValues } from '../api'
 import type { Data } from '../data'
 import { format } from '../format'
 import { holdsLock } from '../designer/tree'
-import { pageSize, REPORT, SECTIONS, type Design, type Field } from '../model'
+import { pageSize, paperOf, REPORT, SECTIONS, type Design, type Field, type Paper } from '../model'
 import { ScreenPage } from '../renderer/Renderer'
+import { FitPage } from './FitPage'
+import { PrintModes } from './PrintModes'
+import { ReportWizard } from './ReportWizard'
 import { fieldLabel, nameOf, t, uiLang, type Key } from '../strings'
-import { Badge, Button, Card, IconButton, Input, LabelInput, Modal, PageHead, PdfModal, Row, Select, toast } from '../ui'
+import { Badge, Button, Card, IconButton, Input, LabelInput, Modal, PageHead, PdfModal, Row, saveFile, Select, toast } from '../ui'
 
 const api = designsApi('tenant')
 const fail = (e: unknown) => toast(errorText(e), true)
@@ -34,28 +37,22 @@ export function GalleryPage() {
   const choices = useQuery({ queryKey: ['choices'], queryFn: tenantApi.choices })
   const types = useTypes()
   const refresh = () => queries.invalidateQueries({ queryKey: ['choices'] })
-  const choose = useMutation({ mutationFn: (i: { documentType: string; source: 'GLOBAL' | 'TENANT'; id: number }) => tenantApi.choose(i.documentType, i.source, i.id), onSuccess: () => toast(t('chosen')), onError: fail, onSettled: refresh })
+  const choose = useMutation({ mutationFn: (i: { documentType: string; source: 'GLOBAL' | 'TENANT'; id: number }) => tenantApi.choose(i.documentType, i.source, i.id), onSuccess: (c) => toast(t('chosenFor', { paper: t(`paper.${c.paper}`) })), onError: fail, onSettled: refresh })
   const copy = useMutation({ mutationFn: tenantApi.copy, onError: fail, onSuccess: (d) => { void queries.invalidateQueries({ queryKey: ['designs'] }); navigate(`/designs/${d.id}`) } })
 
   return (
     <>
       <PageHead title={t('gallery')} hint={t('galleryHint')} />
-      {choices.data?.map((c) => (
-        <Card key={c.documentType} className="mb-5 flex flex-wrap items-center gap-3 px-5 py-3.5 text-sm">
-          <span className="text-muted">{t('currentDesign')} · {nameOf(types.data?.find((x) => x.documentType === c.documentType) ?? c)}</span>
-          <strong>{nameOf(c)}</strong><Badge>{t('version', { n: c.version })}</Badge>{c.isDefault && <Badge>{t('defaultDesign')}</Badge>}
-          {c.newerVersion && <span className="ms-auto flex items-center gap-2 text-warn">{t('newer', { n: c.newerVersion })}<Button onClick={() => choose.mutate({ documentType: c.documentType, source: c.source, id: c.designId })}>{t('accept')}</Button></span>}
-        </Card>
-      ))}
+      <PrintModes />
       <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
         {gallery.data?.map((g) => {
           const type = types.data?.find((x) => x.documentType === g.documentType)
-          const used = choices.data?.some((c) => c.source === 'GLOBAL' && c.designId === g.id)
+          const used = choices.data?.some((c) => c.source === 'GLOBAL' && c.designId === g.id && c.paper === paperOf(g.content.page))
           return (
             <Card key={g.id} className={used ? 'ring-2 ring-brand' : ''}>
               <GalleryThumb item={g} sample={type?.sample} />
               <div className="p-4">
-                <div className="mb-3 flex items-center gap-2"><strong className="flex-1">{nameOf(g)}</strong>{(g.content.pageLocked || SECTIONS.some((s) => g.content[s].some(holdsLock))) && <span title={t('someLocked')}><Lock size={14} className="text-muted" aria-label={t('someLocked')} /></span>}{used ? <Badge tone="brand">{t('inUse')}</Badge> : type && <Badge>{nameOf(type)}</Badge>}</div>
+                <div className="mb-3 flex items-center gap-2"><strong className="flex-1">{nameOf(g)}</strong>{g.documentType !== REPORT && paperOf(g.content.page) !== 'SHEET' && <Badge>{t(`paper.${paperOf(g.content.page)}`)}</Badge>}{(g.content.pageLocked || SECTIONS.some((s) => g.content[s].some(holdsLock))) && <span title={t('someLocked')}><Lock size={14} className="text-muted" aria-label={t('someLocked')} /></span>}{used ? <Badge tone="brand">{t('inUse')}</Badge> : type && <Badge>{nameOf(type)}</Badge>}</div>
                 <div className="flex gap-2">
                   {g.documentType === REPORT
                     ? <Button look="main" onClick={() => navigate(`/reports/GLOBAL/${g.id}`)}><Play size={14} />{t('run')}</Button>
@@ -74,9 +71,10 @@ export function GalleryPage() {
 export function ReportsPage() {
   const navigate = useNavigate()
   const reports = useQuery({ queryKey: ['reports'], queryFn: tenantApi.reports })
+  const [creating, setCreating] = useState(false)
   return (
     <>
-      <PageHead title={t('reports')} hint={t('reportsHint')} />
+      <PageHead title={t('reports')} hint={t('reportsHint')}><Button look="main" onClick={() => setCreating(true)}><Plus size={16} />{t('newReport')}</Button></PageHead>
       {reports.data?.length === 0 && <Card className="p-12 text-center text-muted">{t('noReports')}</Card>}
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
         {reports.data?.map((r) => (
@@ -85,6 +83,7 @@ export function ReportsPage() {
           </button>
         ))}
       </div>
+      {creating && <ReportWizard api={api} onClose={() => setCreating(false)} onCreated={(id) => navigate(`/designs/${id}`)} onPublished={(id) => navigate(`/reports/TENANT/${id}`)} />}
     </>
   )
 }
@@ -103,11 +102,21 @@ function RunReport({ source, id, content, name }: { source: string; id: number; 
   const [pdf, setPdf] = useState(false)
   const run = useQuery({ queryKey: ['run', source, id, params], queryFn: () => tenantApi.run(source, id, params), retry: false, placeholderData: (old) => old })
   const used = (run.data?.params ?? {}) as ParamValues
+  const cut = (d?: Data) => !!(d?.truncated as string[] | undefined)?.length
+  // The same rows as on the screen, unless there are more than the screen can show.
+  const excel = useMutation({
+    mutationFn: async (shown: Data) => {
+      const [{ reportToExcel }, data] = await Promise.all([import('../excel'), cut(shown) ? tenantApi.run(source, id, used, true) : shown])
+      saveFile(reportToExcel(content, data, name, EXCEL_ROWS), `${name}.xlsx`)
+      if (cut(data)) toast(t('excelCut'), true)
+    },
+    onError: fail,
+  })
   const value = (k: string) => draft[k] ?? (k in draft ? '' : used[k] ?? '')
 
   return (
     <>
-      <PageHead title={name}><Button look="main" disabled={!run.data} onClick={() => setPdf(true)}><FileDown size={16} />PDF</Button></PageHead>
+      <PageHead title={name}><Button disabled={!run.data || run.isFetching || excel.isPending} onClick={() => excel.mutate(run.data!)}><FileSpreadsheet size={16} />Excel</Button><Button look="main" disabled={!run.data} onClick={() => setPdf(true)}><FileDown size={16} />PDF</Button></PageHead>
       {!!content.params?.length && (
         <Card className="mb-5 p-4">
           <form className="flex flex-wrap items-end gap-3" onSubmit={(e) => { e.preventDefault(); setParams({ ...used, ...draft }) }}>
@@ -119,8 +128,8 @@ function RunReport({ source, id, content, name }: { source: string; id: number; 
         </Card>
       )}
       {run.isError && <p className="mb-4 text-bad">{errorText(run.error)}</p>}
-      {!!(run.data?.truncated as string[] | undefined)?.length && <p className="mb-4 text-sm text-warn">{t('truncated')}</p>}
-      {run.data && <div className={`overflow-x-auto rounded-2xl bg-canvas p-6 transition-opacity ${run.isFetching ? 'opacity-50' : ''}`}><div className="mx-auto w-fit shadow-xl"><ScreenPage design={content} data={run.data} /></div></div>}
+      {cut(run.data) && <p className="mb-4 text-sm text-warn">{t('truncated')}</p>}
+      {run.data && <div className={`overflow-x-auto rounded-2xl bg-canvas p-3 transition-opacity sm:p-6 ${run.isFetching ? 'opacity-50' : ''}`}><FitPage design={content} data={run.data} least={0.55} /></div>}
       {pdf && <PdfModal name={name} onClose={() => setPdf(false)} onError={(e) => { setPdf(false); fail(e) }} load={() => tenantApi.reportPdf(source, id, params)} />}
     </>
   )
@@ -132,13 +141,23 @@ export function DocumentsPage() {
   const queries = useQueryClient()
   const rows = useQuery({ queryKey: ['documents', TYPE], queryFn: () => tenantApi.documents(TYPE) })
   const custom = useQuery({ queryKey: ['custom-fields'], queryFn: tenantApi.customFields })
-  const options = useDesignOptions()
+  const { choices, mode, setMode } = usePrintMode()
+  const options = useDesignOptions(choices.find((c) => (mode ? c.paper === mode : c.isMain)))
   const [show, setShow] = useState<DocumentRow | null>(null)
   const [extra, setExtra] = useState<DocumentRow | null>(null)
   const issue = useMutation({ mutationFn: (id: number) => tenantApi.issue(TYPE, id), onError: fail, onSettled: () => queries.invalidateQueries({ queryKey: ['documents'] }) })
   return (
     <>
-      <PageHead title={t('documents')} hint={t('documentsHint')} />
+      <PageHead title={t('documents')} hint={t('documentsHint')}>
+        {choices.length > 1 && (
+          <label className="flex items-center gap-2 text-sm"><span className="whitespace-nowrap text-muted">{t('printMode')}</span>
+            <Select className="w-auto!" value={mode ?? ''} onChange={(e) => setMode((e.target.value || undefined) as Paper | undefined)}>
+              <option value="">{t('printModeMain', { paper: t(`paper.${choices.find((c) => c.isMain)!.paper}`) })}</option>
+              {choices.map((c) => <option key={c.paper} value={c.paper}>{t(`paper.${c.paper}`)}</option>)}
+            </Select>
+          </label>
+        )}
+      </PageHead>
       <p className="mb-3 text-sm text-muted">{t('designNote')} {t('issueNote')}</p>
       <Card className="overflow-x-auto">
         <table className="w-full whitespace-nowrap text-sm">
@@ -162,24 +181,36 @@ export function DocumentsPage() {
           </tbody>
         </table>
       </Card>
-      {show && <PdfModal name={show.document.number} onClose={() => setShow(null)} onError={(e) => { setShow(null); fail(e) }} load={() => tenantApi.documentPdf(TYPE, show.document.id)} />}
+      {show && <PdfModal name={show.document.number} onClose={() => setShow(null)} onError={(e) => { setShow(null); fail(e) }} load={() => tenantApi.documentPdf(TYPE, show.document.id, mode)} />}
       {extra && <ExtraData row={extra} onClose={() => setExtra(null)} />}
     </>
   )
 }
 
+/** A till and an office computer print on different paper, so this device remembers its own. */
+function usePrintMode() {
+  const KEY = 'print-designs.paper'
+  const all = useQuery({ queryKey: ['choices'], queryFn: tenantApi.choices })
+  const [wanted, setWanted] = useState(() => { try { return localStorage.getItem(KEY) } catch { return null } })
+  const choices = (all.data ?? []).filter((c) => c.documentType === TYPE)
+  const setMode = (paper: Paper | undefined) => {
+    setWanted(paper ?? null)
+    try { if (paper) localStorage.setItem(KEY, paper); else localStorage.removeItem(KEY) } catch { /* Private windows may refuse. The choice then lasts until the page closes. */ }
+  }
+  return { choices, mode: choices.find((c) => c.paper === wanted)?.paper, setMode }
+}
+
 type Option = { value: string; label: string }
+const onPaper = (name: string, paper: Paper | null) => (paper && paper !== 'SHEET' ? `${name} · ${t(`paper.${paper}`)}` : name)
 
 /** What an invoice can use: the tenant's own published designs, the general ones, and the usual one for all invoices. */
-function useDesignOptions() {
+function useDesignOptions(usual?: Choice) {
   const own = useQuery({ queryKey: ['designs', 'tenant'], queryFn: api.list })
   const gallery = useQuery({ queryKey: ['gallery'], queryFn: tenantApi.gallery })
-  const choices = useQuery({ queryKey: ['choices'], queryFn: tenantApi.choices })
-  const usual = choices.data?.find((c) => c.documentType === TYPE)
   return {
     usual: usual ? t('usualDesign', { name: nameOf(usual) }) : t('noUsualDesign'),
-    own: (own.data ?? []).filter((d) => d.documentType === TYPE && d.status === 'PUBLISHED').map((d): Option => ({ value: `TENANT:${d.id}`, label: nameOf(d) })),
-    general: (gallery.data ?? []).filter((g) => g.documentType === TYPE).map((g): Option => ({ value: `GLOBAL:${g.id}`, label: nameOf(g) })),
+    own: (own.data ?? []).filter((d) => d.documentType === TYPE && d.status === 'PUBLISHED').map((d): Option => ({ value: `TENANT:${d.id}`, label: onPaper(nameOf(d), d.paper) })),
+    general: (gallery.data ?? []).filter((g) => g.documentType === TYPE).map((g): Option => ({ value: `GLOBAL:${g.id}`, label: onPaper(nameOf(g), paperOf(g.content.page)) })),
   }
 }
 

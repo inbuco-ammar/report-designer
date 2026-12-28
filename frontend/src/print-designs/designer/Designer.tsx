@@ -1,27 +1,33 @@
 import { DndContext, DragOverlay, PointerSensor, pointerWithin, useDraggable, useSensor, useSensors, type CollisionDetection, type DragEndEvent } from '@dnd-kit/core'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import {
-  AreaChart, ArrowLeft, ArrowRight, Columns3, Eye, Gauge, Grid3x3, Image, List, Minus, MoveVertical, QrCode, Redo2, Rocket, Scan, Settings2, SquareSplitVertical, Table2, TextCursorInput, Type, Undo2,
+  AreaChart, ArrowLeft, ArrowRight, Barcode, CircleCheck, Columns3, Eye, Gauge, Grid3x3, Image, LayoutGrid, List, Magnet, Minus, MoveVertical, PanelLeftClose, PanelRightClose, QrCode, Redo2, Rocket, Ruler, Scan, Settings2, Shapes, Signature, SquareSplitVertical, Table2, TextCursorInput, TriangleAlert, Type, Undo2, X,
   type LucideIcon,
 } from 'lucide-react'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { ApiError, errorText, tenantApi, type DesignsApi, type DesignSummary, type DocumentType } from '../api'
 import type { Data } from '../data'
-import { allFields, REPORT, SECTIONS, type Block, type BlockType, type Design, type Field, type ReportSource } from '../model'
+import { allFields, REPORT, SECTIONS, type Block, type BlockType, type Design, type Field, type ReportSource, pageSize } from '../model'
 import { nameOf, t, uiLang, type Key } from '../strings'
 import { Badge, Button, IconButton, Input, PdfModal, Select, toast } from '../ui'
-import { Canvas, duplicateBlock, removeBlock } from './Canvas'
+import { copyBlocks, copyStyle, cutBlocks, duplicateBlocks, nudge, pasteBlocks, pasteStyle, removeBlocks, selectSiblings } from './actions'
+import { ActionBar } from './Toolbar'
+import { areaOf, firstBox, inside } from './arrange'
+import { Canvas } from './Canvas'
+import { IssuesDialog, useIssues } from './Checker'
 import { createBlock, fieldBlock } from './create'
 import { DataPanel, dataOnly } from './DataPanel'
+import { Outline } from './Outline'
 import { Properties } from './Properties'
 import { useDesigner } from './store'
-import { canPlace, closed, find, frozen, listOf, take } from './tree'
+import { canPlace, closed, find, frozen, listOf, take, topmost } from './tree'
+import { useMedia, useView } from './view'
 
 const PALETTE: [BlockType, LucideIcon][] = [
   ['text', Type], ['field', TextCursorInput], ['table', Table2], ['pivot', Grid3x3], ['chart', AreaChart], ['kpi', Gauge], ['totals', List], ['image', Image],
-  ['columns', Columns3], ['free', Scan], ['qr', QrCode], ['line', Minus], ['spacer', MoveVertical], ['pageBreak', SquareSplitVertical],
+  ['columns', Columns3], ['free', Scan], ['qr', QrCode], ['barcode', Barcode], ['signature', Signature], ['shape', Shapes], ['line', Minus], ['spacer', MoveVertical], ['pageBreak', SquareSplitVertical],
 ]
-const PX_PER_MM = 96 / 25.4
+const ICONS = new Map(PALETTE)
 
 /** The smallest target under the pointer wins, so a column inside a block beats the block. */
 const innermost: CollisionDetection = (args) => pointerWithin(args).sort((a, b) => {
@@ -101,8 +107,14 @@ function Workspace({ api, initial, type, sources, onBack }: Props) {
   const s = useDesigner()
   const queries = useQueryClient()
   const save = useAutosave(api, initial.design)
-  const [tab, setTab] = useState<'blocks' | 'data'>('blocks')
-  const [zoom, setZoom] = useState(0.9)
+  const [tab, setTab] = useState<'blocks' | 'data' | 'outline'>('blocks')
+  const [checking, setChecking] = useState<'look' | 'publish' | null>(null)
+  const view = useView()
+  const phone = useMedia('(max-width: 767px)'), wide = useMedia('(min-width: 1024px)')
+  /** On a phone one panel at a time lies over the page. */
+  const [drawer, setDrawer] = useState<'blocks' | 'props' | null>(null)
+  const open = phone ? { blocks: drawer === 'blocks', props: drawer === 'props' } : { blocks: view.blocks ?? wide, props: view.props }
+  const show = (panel: 'blocks' | 'props', on: boolean) => { if (phone) setDrawer(on ? panel : null); else view.prefer({ [panel]: on }) }
   const [preview, setPreview] = useState(false)
   const [documentId, setDocumentId] = useState<number>()
   const [dragging, setDragging] = useState<string | null>(null)
@@ -115,6 +127,13 @@ function Workspace({ api, initial, type, sources, onBack }: Props) {
   const documents = useQuery({ queryKey: ['documents', type.documentType], queryFn: () => tenantApi.documents(type.documentType), enabled: !report && api.surface === 'tenant' })
   const real = useQuery({ queryKey: ['document-data', type.documentType, documentId, initial.design.id], queryFn: () => tenantApi.documentData(type.documentType, documentId!, initial.design.id), enabled: documentId !== undefined })
   const data: Data = (report ? live.data : documentId !== undefined ? real.data : undefined) ?? type.sample
+
+  const { issues, check } = useIssues(fields, data)
+  const latestFields = useRef(fields)
+  latestFields.current = fields
+
+  /** Publishing stops first at a list of what looks wrong, if there is anything. */
+  const publish = () => { if (check().length) setChecking('publish'); else void save.publish() }
 
   const leave = async () => {
     if (!(await save.flush()) && !window.confirm(`${t('notSaved')}: ${save.error ?? ''}`)) return
@@ -145,44 +164,55 @@ function Workspace({ api, initial, type, sources, onBack }: Props) {
     const made = from.type ? createBlock(from.type, fields) : from.field ? make(from.field) : undefined
     if (typeof made === 'string') return toast(made, true)
     const moving = made ?? find(s.design, from.blockId!)!.block
+    // Dragging one of several chosen blocks takes the others along.
+    const together = made ? [] : topmost(s.design, s.selection)
+    const blocks = together.includes(moving.id) ? together.map((id) => find(s.design, id)!.block) : [moving]
 
     const target = to.blockId ? find(s.design, to.blockId)! : undefined
-    if (target?.block.id === moving.id) return
+    if (target && blocks.some((b) => b.id === target.block.id)) return
     // A block cannot be dropped into itself.
-    if (!made && to.listId?.startsWith(`${moving.id}:`)) return
-    if (!made && target && (moving.type === 'columns' || moving.type === 'free') && find({ ...s.design, header: [], footer: [], body: [moving] }, target.block.id)) return
+    if (!made && blocks.some((b) => to.listId?.startsWith(`${b.id}:`))) return
+    if (!made && target && find({ ...s.design, header: [], footer: [], body: blocks }, target.block.id)) return
 
-    if (s.mode === 'copy' && ((!made && frozen(s.design, moving.id)) || (target?.block.type === 'free' && target.block.locked))) return toast(t('lockedHint'), true)
+    if (s.mode === 'copy' && ((!made && blocks.some((b) => frozen(s.design, b.id))) || (target?.block.type === 'free' && target.block.locked))) return toast(t('lockedHint'), true)
     if (target?.block.type === 'free') {
-      if (moving.type === 'columns' || moving.type === 'free' || moving.type === 'pageBreak') return toast(t('notHere'), true)
+      const free = target.block
+      if (!blocks.every((b) => canPlace(b.type, `${free.id}:free`))) return toast(t('notHere'), true)
       const area = document.querySelector(`[data-block="${target.block.id}"] .pd-free-area`)!
       const box = area.getBoundingClientRect()
-      const scale = PX_PER_MM * zoom
-      const width = box.width / scale
-      const big = ['table', 'chart', 'pivot'].includes(moving.type)
-      const w = Math.min(big ? 90 : 50, Math.floor(width)), h = Math.min(big ? 40 : 10, target.block.heightMm)
+      const scale = document.querySelector('[data-canvas] .pd-sheet')!.getBoundingClientRect().width / pageSize(s.design.page)[0]
       const rtl = getComputedStyle(area).direction === 'rtl'
       const x = Math.round((rtl ? box.right - pointer.current.x : pointer.current.x - box.left) / scale)
       const y = Math.round((pointer.current.y - box.top) / scale)
       s.change((d) => {
-        if (!made) take(d, moving.id)
-        const area = find(d, target.block.id)!.block
-        if (area.type === 'free') area.items.push({ x: Math.max(0, Math.min(x, Math.floor(width) - w)), y: Math.max(0, Math.min(y, area.heightMm - h)), w, h, block: moving })
+        if (!made) blocks.forEach((b) => take(d, b.id))
+        const into = find(d, free.id)!.block
+        if (into.type !== 'free') return
+        const room = areaOf(d, into)
+        let top = y
+        for (const block of blocks) {
+          const first = firstBox(block.type, room)
+          const item = { ...inside({ ...first, x, y: top }, room), block }
+          // A new shape goes under what is there, so that it frames it and does not cover it.
+          if (made && block.type === 'shape') into.items.unshift(item)
+          else into.items.push(item)
+          top += first.h + 1
+        }
       })
-      return s.select(moving.id)
+      return s.selectAll(blocks.map((b) => b.id))
     }
 
     const listId = to.listId ?? target!.listId
-    if (!canPlace(moving.type, listId)) return toast(t('notHere'), true)
+    if (!blocks.every((b) => canPlace(b.type, listId))) return toast(t('notHere'), true)
     if (s.mode === 'copy' && closed(s.design, listId)) return toast(t('lockedHint'), true)
     const after = target ? pointer.current.y > e.over.rect.top + e.over.rect.height / 2 : true
     s.change((d) => {
-      if (!made) take(d, moving.id)
+      if (!made) blocks.forEach((b) => take(d, b.id))
       const list = listOf(d, listId)!
       const at = target ? list.findIndex((b) => b.id === target.block.id) : -1
-      list.splice(at < 0 ? list.length : at + (after ? 1 : 0), 0, moving)
+      list.splice(at < 0 ? list.length : at + (after ? 1 : 0), 0, ...blocks)
     })
-    s.select(moving.id)
+    s.selectAll(blocks.map((b) => b.id))
   }
 
   useEffect(() => {
@@ -194,14 +224,22 @@ function Workspace({ api, initial, type, sources, onBack }: Props) {
       const mod = e.ctrlKey || e.metaKey
       if (mod && e.code === 'KeyZ') { e.preventDefault(); if (e.shiftKey) d.redo(); else d.undo() }
       else if (mod && e.code === 'KeyY') { e.preventDefault(); d.redo() }
-      else if (mod && e.code === 'KeyD' && d.selected) { e.preventDefault(); duplicateBlock(d.selected) }
-      else if (e.key === 'Delete' && d.selected) removeBlock(d.selected)
+      // With Alt, only the look is copied: Ctrl+Shift+C belongs to the browser.
+      else if (mod && e.altKey && e.code === 'KeyC') { e.preventDefault(); copyStyle() }
+      else if (mod && e.altKey && e.code === 'KeyV') { e.preventDefault(); pasteStyle() }
+      else if (mod && e.code === 'KeyC' && !e.shiftKey && window.getSelection()?.isCollapsed !== false) { if (copyBlocks()) e.preventDefault() }
+      else if (mod && e.code === 'KeyX') { e.preventDefault(); cutBlocks() }
+      else if (mod && e.code === 'KeyV') { e.preventDefault(); pasteBlocks(latestFields.current) }
+      else if (mod && e.code === 'KeyA') { e.preventDefault(); selectSiblings() }
+      else if (mod && e.code === 'KeyD' && d.selected) { e.preventDefault(); duplicateBlocks() }
+      else if (e.key === 'Delete' && d.selected) removeBlocks()
       else if (e.key === 'Escape') d.select(null)
-      else if (e.key.startsWith('Arrow') && d.selected && find(d.design, d.selected)?.free && !(d.mode === 'copy' && frozen(d.design, d.selected))) {
-        e.preventDefault()
-        const rtl = d.design.page.direction === 'rtl' ? -1 : 1
+      else if (e.key.startsWith('Arrow') && d.selected) {
+        const by = e.shiftKey ? 5 : 1
+        const rtl = d.design.page.direction === 'rtl' ? -by : by
         const dx = e.key === 'ArrowRight' ? rtl : e.key === 'ArrowLeft' ? -rtl : 0
-        const dy = e.key === 'ArrowDown' ? 1 : e.key === 'ArrowUp' ? -1 : 0
+        const dy = e.key === 'ArrowDown' ? by : e.key === 'ArrowUp' ? -by : 0
+        if (nudge(dx, dy)) e.preventDefault()
         d.change((x) => { const f = find(x, d.selected!)!.free!; f.item.x = Math.max(0, f.item.x + dx); f.item.y = Math.max(0, Math.min(f.item.y + dy, f.parent.heightMm - f.item.h)) }, `${d.selected}.nudge`)
       }
     }
@@ -220,52 +258,59 @@ function Workspace({ api, initial, type, sources, onBack }: Props) {
     <DndContext sensors={sensors} collisionDetection={innermost} onDragEnd={drop} onDragCancel={() => setDragging(null)}
       onDragStart={(e) => { const d = e.active.data.current as { type?: BlockType; field?: Field; blockId?: string }; setDragging(d.field ? (uiLang() === 'en' ? d.field.labelEn : d.field.labelAr) : t(`block.${d.type ?? find(s.design, d.blockId!)!.block.type}` as Key)) }}>
       <div className="flex h-dvh flex-col bg-page text-ink">
-        <header className="flex flex-wrap items-center gap-2 border-b border-line bg-panel px-3 py-2">
+        <header className="flex flex-wrap items-center gap-2 border-b border-line bg-panel px-2 py-2 sm:px-3">
           <IconButton label={t('back')} onClick={() => void leave()}><Back size={18} /></IconButton>
-          <Input className="max-w-44" dir="rtl" aria-label={t('nameAr')} value={s.nameAr} onChange={(e) => s.rename({ nameAr: e.target.value, nameEn: s.nameEn })} />
-          <Input className="max-w-44" dir="ltr" aria-label={t('nameEn')} value={s.nameEn} onChange={(e) => s.rename({ nameAr: s.nameAr, nameEn: e.target.value })} />
-          <Badge tone="brand">{nameOf(type)}</Badge>
-          {save.summary.publishedVersion > 0 && <Badge>{t('version', { n: save.summary.publishedVersion })}</Badge>}
-          <span role="status" title={save.error} className={`max-w-72 truncate text-xs ${save.state === 'failed' ? 'text-bad' : 'text-muted'}`}>
+          <Input className="max-w-44 max-md:w-0 max-md:min-w-24 max-md:flex-1" dir="rtl" aria-label={t('nameAr')} value={s.nameAr} onChange={(e) => s.rename({ nameAr: e.target.value, nameEn: s.nameEn })} />
+          <Input className="max-w-44 max-md:w-0 max-md:min-w-24 max-md:flex-1" dir="ltr" aria-label={t('nameEn')} value={s.nameEn} onChange={(e) => s.rename({ nameAr: s.nameAr, nameEn: e.target.value })} />
+          <span className="flex gap-2 max-md:hidden"><Badge tone="brand">{nameOf(type)}</Badge>{save.summary.publishedVersion > 0 && <Badge>{t('version', { n: save.summary.publishedVersion })}</Badge>}</span>
+          <span role="status" title={save.error} className={`max-w-72 truncate text-xs max-md:max-w-24 ${save.state === 'failed' ? 'text-bad' : 'text-muted'}`}>
             {save.state === 'failed' ? `${t('notSaved')} · ${save.error}` : t(save.state === 'saved' ? 'saved' : save.state === 'saving' ? 'saving' : 'unsaved')}
           </span>
           <div className="ms-auto flex items-center gap-1.5">
             <IconButton label={t('undo')} disabled={!s.past.length} onClick={s.undo}><Undo2 size={17} /></IconButton>
             <IconButton label={t('redo')} disabled={!s.future.length} onClick={s.redo}><Redo2 size={17} /></IconButton>
-            <Select className="w-20!" aria-label={t('zoom')} value={zoom} onChange={(e) => setZoom(Number(e.target.value))}>{[0.5, 0.75, 0.9, 1, 1.25, 1.5].map((z) => <option key={z} value={z}>{Math.round(z * 100)}%</option>)}</Select>
             {!!documents.data?.length && (
-              <Select className="w-40!" aria-label={t('data')} value={documentId ?? ''} onChange={(e) => setDocumentId(e.target.value ? Number(e.target.value) : undefined)}>
+              <Select className="w-40! max-md:w-24!" aria-label={t('data')} value={documentId ?? ''} onChange={(e) => setDocumentId(e.target.value ? Number(e.target.value) : undefined)}>
                 <option value="">{t('sampleData')}</option>{documents.data.map((d) => <option key={d.document.id} value={d.document.id}>{d.document.number}</option>)}
               </Select>
             )}
-            <Button disabled={empty} onClick={() => setPreview(true)}><Eye size={15} />{t('preview')}</Button>
-            <Button look="main" disabled={empty || (!save.summary.hasDraft && save.state === 'saved')} onClick={() => void save.publish()}><Rocket size={15} />{t('publish')}</Button>
+            <Button disabled={empty} onClick={() => setPreview(true)}><Eye size={15} /><span className="max-md:sr-only">{t('preview')}</span></Button>
+            <Button look="main" disabled={empty || (!save.summary.hasDraft && save.state === 'saved')} onClick={publish}><Rocket size={15} />{t('publish')}</Button>
           </div>
         </header>
         {!!truncated && <p className="bg-warn/15 px-4 py-1.5 text-xs text-warn">{t('truncated')}</p>}
         {live.isError && <p className="bg-bad/15 px-4 py-1.5 text-xs text-bad">{errorText(live.error)}</p>}
-        <div className="flex min-h-0 flex-1">
-          <aside className="flex w-64 shrink-0 flex-col border-e border-line bg-panel">
-            <div className="flex border-b border-line" role="tablist">
-              {(['blocks', 'data'] as const).map((x) => <button key={x} type="button" role="tab" aria-selected={tab === x} onClick={() => setTab(x)} className={`flex-1 border-b-2 py-2.5 text-sm font-medium ${tab === x ? 'border-brand text-brand' : 'border-transparent text-muted'}`}>{t(x === 'blocks' ? 'blocks' : 'dataTab')}</button>)}
+        <div className="relative flex min-h-0 flex-1 overflow-hidden">
+          {phone && drawer && <div className="absolute inset-0 z-40 bg-black/50" onClick={() => setDrawer(null)} />}
+          <Panel side="start" name={t('blocks')} icon={LayoutGrid} phone={phone} open={open.blocks} onOpen={() => show('blocks', true)}>
+            <div className="flex items-center border-b border-line" role="tablist">
+              {(['blocks', 'data', 'outline'] as const).map((x) => <button key={x} type="button" role="tab" aria-selected={tab === x} onClick={() => setTab(x)} className={`flex-1 border-b-2 py-2.5 text-sm font-medium ${tab === x ? 'border-brand text-brand' : 'border-transparent text-muted'}`}>{t(x === 'data' ? 'dataTab' : x)}</button>)}
+              <CloseButton side="start" name={t('blocks')} phone={phone} onClose={() => show('blocks', false)} />
             </div>
             <div className="min-h-0 flex-1 overflow-y-auto">
               {tab === 'blocks' ? (
                 <div className="p-4">
-                  <p className="mb-3 text-xs text-muted">{t('addHint')}</p>
-                  <div className="grid grid-cols-2 gap-2">{PALETTE.map(([type, Icon]) => <PaletteItem key={type} type={type} icon={Icon} onAdd={() => addAfterSelection(createBlock(type, fields))} />)}</div>
+                  <p className="mb-3 text-xs text-muted">{t(phone ? 'addHintTouch' : 'addHint')}</p>
+                  <div className="grid grid-cols-2 gap-2">{PALETTE.map(([type, Icon]) => <PaletteItem key={type} type={type} icon={Icon} still={phone} onAdd={() => { addAfterSelection(createBlock(type, fields)); setDrawer(null) }} />)}</div>
                 </div>
-              ) : <DataPanel api={api} designId={initial.design.id} fields={fields} sources={sources} onAdd={(f) => addAfterSelection(make(f))} />}
+              ) : tab === 'outline' ? <Outline fields={fields} icons={ICONS} issues={issues} /> : <DataPanel api={api} designId={initial.design.id} fields={fields} sources={sources} onAdd={(f) => { addAfterSelection(make(f)); setDrawer(null) }} />}
             </div>
-          </aside>
-          <main className="min-w-0 flex-1"><Canvas data={data} zoom={zoom} /></main>
-          <aside className="w-72 shrink-0 overflow-y-auto border-s border-line bg-panel">
-            <div className="flex items-center gap-2 border-b border-line px-4 py-2.5 text-sm font-medium"><Settings2 size={15} />{t('properties')}</div>
-            <Properties fields={fields} />
-          </aside>
+          </Panel>
+          <main className="isolate flex min-w-0 flex-1 flex-col">
+            <div className="min-h-0 flex-1"><Canvas data={data} zoom={view.zoom} /></div>
+            <StatusBar panels={phone ? setDrawer : undefined} issues={issues.length} onIssues={() => { check(); setChecking('look') }} />
+          </main>
+          <Panel side="end" name={t('properties')} icon={Settings2} phone={phone} open={open.props} onOpen={() => show('props', true)}>
+            <div className="flex items-center gap-2 border-b border-line py-1.5 ps-4 text-sm font-medium"><Settings2 size={15} /><span className="flex-1">{t('properties')}</span><CloseButton side="end" name={t('properties')} phone={phone} onClose={() => show('props', false)} /></div>
+            <div className="min-h-0 flex-1 overflow-y-auto">
+              <ActionBar fields={fields} />
+              <Properties fields={fields} />
+            </div>
+          </Panel>
         </div>
       </div>
       <DragOverlay dropAnimation={null}>{dragging && <div className="w-fit rounded-lg bg-brand px-3 py-1.5 text-sm font-medium text-white shadow-lg">{dragging}</div>}</DragOverlay>
+      {checking && <IssuesDialog issues={issues} fields={fields} onClose={() => setChecking(null)} onPublish={checking === 'publish' ? () => { setChecking(null); void save.publish() } : undefined} />}
       {preview && (
         <PdfModal name={uiLang() === 'en' ? s.nameEn : s.nameAr} onClose={() => setPreview(false)} onError={(e) => { setPreview(false); toast(errorText(e instanceof ApiError ? e : null), true) }}
           load={() => api.preview({ documentType: type.documentType, content: s.design, documentId, designId: initial.design.id })} />
@@ -274,10 +319,46 @@ function Workspace({ api, initial, type, sources, onBack }: Props) {
   )
 }
 
-function PaletteItem({ type, icon: Icon, onAdd }: { type: BlockType; icon: LucideIcon; onAdd: () => void }) {
-  const { setNodeRef, listeners, attributes } = useDraggable({ id: `new:${type}`, data: { type } })
+/** A panel beside the page. Closed, it leaves a narrow strip to open it again. On a phone it lies over the page. */
+function Panel({ side, name, icon: Icon, phone, open, onOpen, children }: { side: 'start' | 'end'; name: string; icon: LucideIcon; phone: boolean; open: boolean; onOpen: () => void; children: ReactNode }) {
+  const line = side === 'start' ? 'border-e' : 'border-s'
+  if (open) return <aside aria-label={name} className={`flex flex-col border-line bg-panel ${line} ${phone ? `absolute inset-y-0 z-50 w-[min(20rem,88vw)] shadow-2xl ${side === 'start' ? 'start-0' : 'end-0'}` : `shrink-0 ${side === 'start' ? 'w-64' : 'w-72'}`}`}>{children}</aside>
+  if (phone) return null
   return (
-    <button type="button" ref={setNodeRef} {...attributes} {...listeners} onClick={onAdd} className="flex touch-none flex-col items-center gap-1.5 rounded-xl border border-line px-2 py-3 text-xs hover:border-brand hover:text-brand">
+    <button type="button" title={t('openPanel', { name })} aria-label={t('openPanel', { name })} aria-expanded={false} onClick={onOpen} className={`flex w-9 shrink-0 flex-col items-center gap-3 border-line bg-panel py-3 text-xs text-muted hover:text-brand ${line}`}>
+      <Icon size={17} /><span className="[writing-mode:vertical-rl]">{name}</span>
+    </button>
+  )
+}
+
+function CloseButton({ side, name, phone, onClose }: { side: 'start' | 'end'; name: string; phone: boolean; onClose: () => void }) {
+  const left = (side === 'start') === (uiLang() === 'en')
+  const Icon = phone ? X : left ? PanelLeftClose : PanelRightClose
+  return <IconButton label={t('closePanel', { name })} aria-expanded className="mx-1.5" onClick={onClose}><Icon size={16} /></IconButton>
+}
+
+/** Under the page: help for placing things, what the checker found, and the zoom. On a phone also the way to the panels. */
+function StatusBar({ panels, issues, onIssues }: { panels?: (p: 'blocks' | 'props') => void; issues: number; onIssues: () => void }) {
+  const view = useView()
+  const toggle = (k: 'rulers' | 'grid' | 'guides', Icon: LucideIcon) => (
+    <IconButton label={t(`view.${k}`)} aria-pressed={view[k]} className={view[k] ? 'bg-brand/15 text-brand!' : undefined} onClick={() => view.prefer({ [k]: !view[k] })}><Icon size={16} /></IconButton>
+  )
+  return (
+    <div className="flex items-center gap-1 border-t border-line bg-panel px-2 py-1 sm:px-3">
+      {panels && <><IconButton label={t('openPanel', { name: t('blocks') })} className="size-9!" onClick={() => panels('blocks')}><LayoutGrid size={19} /></IconButton><IconButton label={t('openPanel', { name: t('properties') })} className="size-9! me-1" onClick={() => panels('props')}><Settings2 size={19} /></IconButton></>}
+      {toggle('rulers', Ruler)}{toggle('guides', Magnet)}{toggle('grid', Grid3x3)}
+      <button type="button" onClick={onIssues} aria-label={issues ? t('issuesFound', { n: issues }) : t('noIssuesShort')} className={`inline-flex sm:ms-3 items-center gap-1.5 rounded-md px-2 py-1 text-xs font-medium hover:bg-soft ${issues ? 'text-warn' : 'text-good'}`}>
+        {issues ? <TriangleAlert size={14} /> : <CircleCheck size={14} />}<span className="max-sm:hidden">{issues ? t('issuesFound', { n: issues }) : t('noIssuesShort')}</span>{!!issues && <span className="sm:hidden">{issues}</span>}
+      </button>
+      <Select className="ms-auto w-24!" aria-label={t('zoom')} value={view.zoom} onChange={(e) => view.prefer({ zoom: e.target.value === 'fit' ? 'fit' : Number(e.target.value) })}><option value="fit">{t('zoomFit')}</option>{[0.5, 0.75, 0.9, 1, 1.25, 1.5].map((z) => <option key={z} value={z}>{Math.round(z * 100)}%</option>)}</Select>
+    </div>
+  )
+}
+
+function PaletteItem({ type, icon: Icon, still, onAdd }: { type: BlockType; icon: LucideIcon; still: boolean; onAdd: () => void }) {
+  const { setNodeRef, listeners, attributes } = useDraggable({ id: `new:${type}`, data: { type }, disabled: still })
+  return (
+    <button type="button" ref={setNodeRef} {...attributes} {...listeners} onClick={onAdd} className={`${still ? '' : 'touch-none'} flex flex-col items-center gap-1.5 rounded-xl border border-line px-2 py-3 text-xs hover:border-brand hover:text-brand`}>
       <Icon size={20} />{t(`block.${type}` as Key)}
     </button>
   )

@@ -1,5 +1,6 @@
-import type { Block, BlockOf, BlockType, Design, FreeItem, Section } from '../model'
+import type { Block, BlockOf, BlockType, Design, FreeItem, Section, Style, TableLook } from '../model'
 import { newId, SECTIONS } from '../model'
+import { tokensOf } from '../tokens'
 
 /** Every list that holds blocks: a section, a column ("id:0") or a free area ("id:free"). */
 export function listOf(design: Design, listId: string): Block[] | undefined {
@@ -38,6 +39,37 @@ export function take(design: Design, id: string): Block | undefined {
   return f.block
 }
 
+/** The chosen blocks in the order of the page, without those that lie inside another chosen one. */
+export function topmost(design: Design, ids: string[]): string[] {
+  const visit = (b: Block): string[] => (ids.includes(b.id) ? [b.id]
+    : b.type === 'columns' ? b.columns.flatMap((c) => c.blocks.flatMap(visit))
+      : b.type === 'free' ? b.items.flatMap((i) => visit(i.block)) : [])
+  return SECTIONS.flatMap((s) => design[s].flatMap(visit))
+}
+
+export type CopiedStyle = { type: BlockType; style?: Style; look?: TableLook }
+const TABLES: BlockType[] = ['table', 'pivot', 'totals']
+
+/** Gives a block the look of another one, as far as the two have it in common. */
+export function applyStyle(b: Block, from: CopiedStyle) {
+  if (b.type === 'spacer' || b.type === 'pageBreak' || b.type === 'shape') return
+  const style: Style = b.type === 'line' ? { color: from.style?.color } : structuredClone(from.style ?? {})
+  if (b.type !== 'table' && b.type !== 'pivot') delete style.headSize
+  if (b.type !== 'field' && b.type !== 'kpi') delete style.labelSize
+  if (b.type !== 'kpi') delete style.valueSize
+  if (b.type === 'chart' && style.size) style.size = Math.min(style.size, 24)
+  for (const k of Object.keys(style) as (keyof Style)[]) if (style[k] === undefined) delete style[k]
+  if (Object.keys(style).length) b.style = style
+  else delete b.style
+  if ((b.type === 'table' || b.type === 'pivot' || b.type === 'totals') && TABLES.includes(from.type)) {
+    const look: TableLook = structuredClone(from.look ?? {})
+    if (b.type === 'totals') { delete look.headBackground; delete look.headColor }
+    if (b.type !== 'table') delete look.stripeColor
+    if (Object.keys(look).length) b.look = look
+    else delete b.look
+  }
+}
+
 /** `unlock` is for tenants: a copy of a locked block is their own. */
 export function withNewIds<T extends Block>(block: T, unlock = false): T {
   const copy = structuredClone(block)
@@ -68,7 +100,7 @@ export function frozen(design: Design, id: string): boolean {
 export function lockedData(design: Design): Set<string> {
   const texts = new Set<string>()
   const collect = (v: unknown) => {
-    if (typeof v === 'string') texts.add(v)
+    if (typeof v === 'string') { texts.add(v); tokensOf(v).forEach((x) => texts.add(x.path)) }
     else if (v && typeof v === 'object') Object.values(v).forEach(collect)
   }
   const visit = (b: Block) => {
@@ -88,4 +120,7 @@ export function lockedData(design: Design): Set<string> {
 }
 
 /** True when any block, filter or calculated field still points at this path. */
-export const uses = (design: Design, path: string) => JSON.stringify([design.header, design.body, design.footer, design.calculated]).includes(`"${path}"`)
+export function uses(design: Design, path: string): boolean {
+  const json = JSON.stringify([design.header, design.body, design.footer, design.calculated])
+  return [`"${path}"`, `{${path}}`, `{${path}:`].some((x) => json.includes(x))
+}

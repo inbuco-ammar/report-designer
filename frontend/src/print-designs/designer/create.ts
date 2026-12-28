@@ -17,7 +17,7 @@ export function createBlock(type: BlockType, fields: Field[], listPath?: string)
   const words = children.filter((c) => !isNumeric(c.type))
   const best = numbers.findLast((n) => n.type === 'currency') ?? numbers[0]
 
-  if (!single.length && (type === 'field' || type === 'qr' || type === 'totals')) return t('needsData')
+  if (!single.length && (type === 'field' || type === 'qr' || type === 'barcode' || type === 'totals')) return t('needsData')
 
   switch (type) {
     case 'text': return { id, type, text: { ar: 'نص جديد', en: 'New text' } }
@@ -29,6 +29,9 @@ export function createBlock(type: BlockType, fields: Field[], listPath?: string)
     case 'spacer': return { id, type, heightMm: 5 }
     case 'pageBreak': return { id, type }
     case 'qr': return { id, type, path: (single.find((f) => f.path.endsWith('.summary')) ?? single[0]).path, sizeMm: 25 }
+    case 'barcode': return { id, type, path: (single.find((f) => f.type === 'text' && /\.number$/i.test(f.path)) ?? single[0]).path, kind: 'code128', heightMm: 12, barMm: 0.25, showValue: true }
+    case 'shape': return { id, type, shape: 'rect', heightMm: 20 }
+    case 'signature': return { id, type, shape: 'line', label: { ar: 'التوقيع', en: 'Signature' }, heightMm: 15 }
     case 'totals': {
       const rows = single.filter((f) => f.type === 'currency')
       return { id, type, rows: (rows.length ? rows : single.slice(0, 2)).map((f, i, all) => ({ path: f.path, label: label(f), format: formatOf(f.type), strong: i === all.length - 1 })) }

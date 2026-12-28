@@ -18,22 +18,21 @@ public static class ExampleData
             // Any tenant will do: the document catalog needs one only to describe its fields.
             Enter(scope, ExampleTenants.All[0].SchemaName);
             var db = scope.ServiceProvider.GetRequiredService<PlatformDesignsDbContext>();
-            var created = await CreateTablesAsync(db);
-            // Example data made before this table existed.
-            await db.Database.ExecuteSqlRawAsync("CREATE TABLE IF NOT EXISTS PRINT_HIDDEN_FIELD (SCOPE TEXT NOT NULL, PATH TEXT NOT NULL, PRIMARY KEY (SCOPE, PATH))");
-            if (created)
+            await CreateTablesAsync(db);
+            await ExampleUpgrade.PlatformAsync(db);
+            // Ready designs that came with a later build are added to an older database too.
+            var catalog = scope.ServiceProvider.GetRequiredService<DocumentCatalog>();
+            var service = new DesignService(db, TimeProvider.System);
+            foreach (var file in Directory.GetFiles(Path.Combine(AppContext.BaseDirectory, "GeneralDesigns"), "*.json").Order())
             {
-                var catalog = scope.ServiceProvider.GetRequiredService<DocumentCatalog>();
-                var service = new DesignService(db, TimeProvider.System);
-                foreach (var file in Directory.GetFiles(Path.Combine(AppContext.BaseDirectory, "GeneralDesigns"), "*.json").Order())
-                {
-                    var seed = JsonNode.Parse(await File.ReadAllTextAsync(file))!.AsObject();
-                    var content = seed["content"]!.AsObject();
-                    var type = content["documentType"]!.GetValue<string>();
-                    var designScope = catalog.Scope(type);
-                    var design = await service.CreateAsync(new CreateDesign(type, seed["nameAr"]!.GetValue<string>(), seed["nameEn"]!.GetValue<string>(), content), designScope, default);
-                    await service.PublishAsync(design.Id, design.Revision, designScope, default);
-                }
+                var seed = JsonNode.Parse(await File.ReadAllTextAsync(file))!.AsObject();
+                var name = seed["nameEn"]!.GetValue<string>();
+                if (await db.Designs.AnyAsync(d => d.NameEn == name)) continue;
+                var content = seed["content"]!.AsObject();
+                var type = content["documentType"]!.GetValue<string>();
+                var designScope = catalog.Scope(type);
+                var design = await service.CreateAsync(new CreateDesign(type, seed["nameAr"]!.GetValue<string>(), name, content), designScope, default);
+                await service.PublishAsync(design.Id, design.Revision, designScope, default);
             }
         }
 
@@ -43,8 +42,7 @@ public static class ExampleData
             Enter(scope, tenant.SchemaName);
             var designs = scope.ServiceProvider.GetRequiredService<TenantDesignsDbContext>();
             await CreateTablesAsync(designs);
-            // Example data made before this table existed.
-            await designs.Database.ExecuteSqlRawAsync("CREATE TABLE IF NOT EXISTS PRINT_DOCUMENT_DESIGN (DOCUMENT_TYPE TEXT NOT NULL, DOCUMENT_ID INTEGER NOT NULL, SOURCE TEXT NOT NULL, DESIGN_ID INTEGER NOT NULL, VERSION INTEGER NOT NULL, UPDATED_AT TEXT NOT NULL, PRIMARY KEY (DOCUMENT_TYPE, DOCUMENT_ID))");
+            await ExampleUpgrade.TenantAsync(designs, scope.ServiceProvider.GetRequiredService<PlatformDesignsDbContext>());
             var invoices = scope.ServiceProvider.GetRequiredService<SampleInvoicesDbContext>();
             if (await CreateTablesAsync(invoices))
             {

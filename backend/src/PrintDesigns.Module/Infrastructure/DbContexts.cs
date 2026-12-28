@@ -19,6 +19,7 @@ public abstract class DesignDbContext(DbContextOptions options) : DbContext(opti
             e.Property(x => x.NameAr).HasMaxLength(150);
             e.Property(x => x.NameEn).HasMaxLength(150);
             e.Property(x => x.Status).HasMaxLength(20);
+            e.Property(x => x.Paper).HasMaxLength(10);
             // Without a length, Oracle would make this NVARCHAR2(2000). A long one becomes NCLOB.
             e.Property(x => x.DraftJson).HasMaxLength(DesignValidator.MaxBytes);
             e.Property(x => x.Revision).IsConcurrencyToken();
@@ -66,8 +67,9 @@ public sealed class TenantDesignsDbContext(DbContextOptions<TenantDesignsDbConte
         b.Entity<PrintDesignChoice>(e =>
         {
             e.ToTable("PRINT_DESIGN_CHOICE");
-            e.HasKey(x => x.DocumentType);
+            e.HasKey(x => new { x.DocumentType, x.Paper });
             e.Property(x => x.DocumentType).HasMaxLength(50);
+            e.Property(x => x.Paper).HasMaxLength(10);
             e.Property(x => x.Source).HasMaxLength(20);
         });
         b.Entity<PrintDocumentDesign>(e =>
@@ -75,6 +77,7 @@ public sealed class TenantDesignsDbContext(DbContextOptions<TenantDesignsDbConte
             e.ToTable("PRINT_DOCUMENT_DESIGN");
             e.HasKey(x => new { x.DocumentType, x.DocumentId });
             e.Property(x => x.DocumentType).HasMaxLength(50);
+            e.Property(x => x.Paper).HasMaxLength(10);
             e.Property(x => x.Source).HasMaxLength(20);
             e.HasIndex(x => new { x.Source, x.DesignId }).HasDatabaseName("IX_PRINT_DOCUMENT_DESIGN");
         });
@@ -100,10 +103,11 @@ public sealed class TenantDesignsDbContext(DbContextOptions<TenantDesignsDbConte
             e.ToTable("PRINT_ISSUED_DOCUMENT");
             e.Property(x => x.DocumentType).HasMaxLength(50);
             e.Property(x => x.DocumentNumber).HasMaxLength(50);
+            e.Property(x => x.Paper).HasMaxLength(10);
             e.Property(x => x.DataJson).HasMaxLength(100_000_000);
             e.Property(x => x.Pdf).HasMaxLength(100_000_000);
             e.Property(x => x.DesignSource).HasMaxLength(20);
-            e.HasIndex(x => new { x.DocumentType, x.DocumentId }).IsUnique().HasDatabaseName("UX_PRINT_ISSUED_DOCUMENT");
+            e.HasIndex(x => new { x.DocumentType, x.DocumentId, x.Paper }).IsUnique().HasDatabaseName("UX_PRINT_ISSUED_DOCUMENT");
         });
         b.UseUpperSnakeCaseColumns();
     }

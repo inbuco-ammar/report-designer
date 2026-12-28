@@ -127,7 +127,7 @@ public static class ReportSql
 public sealed class ReportEngine(DocumentCatalog catalog, IPrintDesignsDatabase database, TimeProvider clock)
 {
     /// <summary>The design must already have passed <see cref="DesignValidator"/>.</summary>
-    public async Task<JsonObject> RunAsync(string designJson, Dictionary<string, string?>? given, Brand brand, TenantDesignsDbContext db, CancellationToken ct)
+    public async Task<JsonObject> RunAsync(string designJson, Dictionary<string, string?>? given, Brand brand, TenantDesignsDbContext db, CancellationToken ct, bool export = false)
     {
         var report = ReportDefinition.Parse(designJson);
         var parameters = Resolve(report, given);
@@ -141,7 +141,7 @@ public sealed class ReportEngine(DocumentCatalog catalog, IPrintDesignsDatabase 
             foreach (var set in report.Datasets ?? [])
             {
                 var source = catalog.Sources.First(s => s.Code == set.Source);
-                var max = set.Limit > 0 ? set.Limit : ReportDefinition.MaxRows;
+                var max = set.Limit > 0 ? set.Limit : export ? ReportDefinition.MaxExportRows : ReportDefinition.MaxRows;
                 var query = ReportSql.Build(set, source, parameters, database.Dialect, max + 1);
                 var rows = await ReadAsync(connection, query, set, source, ct);
                 if (rows.Count > max)

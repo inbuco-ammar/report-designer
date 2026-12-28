@@ -12,6 +12,7 @@ import {
 import { fieldLabel, nameOf, t, uiLang, type Key } from '../strings'
 import { Button, Check, IconButton, Input, LabelInput, Modal, NumberInput, Row, Select, toast } from '../ui'
 import { isReport } from './Properties'
+import { useMedia } from './view'
 import { useDesigner } from './store'
 import { lockedData, uses } from './tree'
 
@@ -99,8 +100,10 @@ const Item = ({ name, locked, onEdit, onRemove }: { name: string; locked: boolea
 )
 
 function FieldChip({ field, strong, onAdd }: { field: Field; strong?: boolean; onAdd: (f: Field) => void }) {
-  const { setNodeRef, listeners, attributes } = useDraggable({ id: `field:${field.path}`, data: { field } })
-  return <button type="button" ref={setNodeRef} {...attributes} {...listeners} onClick={() => onAdd(field)} className={`block w-full touch-none truncate rounded-lg border border-line px-2.5 py-1.5 text-start text-sm hover:border-brand ${strong ? 'bg-brand/10 font-medium' : ''}`}>{fieldLabel(field)}</button>
+  // On a phone the panel hides the page, and a finger here scrolls the list.
+  const phone = useMedia('(max-width: 767px)')
+  const { setNodeRef, listeners, attributes } = useDraggable({ id: `field:${field.path}`, data: { field }, disabled: phone })
+  return <button type="button" ref={setNodeRef} {...attributes} {...listeners} onClick={() => onAdd(field)} className={`block w-full ${phone ? '' : 'touch-none'} truncate rounded-lg border border-line px-2.5 py-1.5 text-start text-sm hover:border-brand ${strong ? 'bg-brand/10 font-medium' : ''}`}>{fieldLabel(field)}</button>
 }
 
 const AGGS: DatasetAgg[] = ['NONE', 'SUM', 'AVG', 'MIN', 'MAX', 'COUNT', 'COUNT_DISTINCT']

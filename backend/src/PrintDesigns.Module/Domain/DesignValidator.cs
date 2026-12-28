@@ -164,12 +164,31 @@ public static partial class DesignValidator
             {
                 case "brand.logo": break;
                 case "upload":
-                    var image = Text(e, "dataUrl");
-                    if (image is null || image.Length > MaxImageChars || !ImageData().IsMatch(image))
-                        Error(at, "image must be a PNG or JPEG under 300 KB");
+                    Picture(e, at);
                     break;
                 default: Error(at, "unknown image source"); break;
             }
+        }
+
+        private void Picture(JsonElement e, string at)
+        {
+            var image = Text(e, "dataUrl");
+            if (image is null || image.Length > MaxImageChars || !ImageData().IsMatch(image)) Error(at, "image must be a PNG or JPEG under 300 KB");
+        }
+
+        private void TextWithFields(JsonElement b, string at)
+        {
+            if (!b.TryGetProperty("text", out var label)) return;
+            foreach (var (path, format) in new[] { "ar", "en" }.SelectMany(l => TextFields.In(Text(label, l) ?? "")).Distinct())
+            {
+                var field = Path(path, at, list: false);
+                if (format == "words") Words(field, at);
+            }
+        }
+
+        private void Words(FieldDefinition? field, string at)
+        {
+            if (field is not null && field.Type != FieldType.Currency) Error(at, "only an amount can be written in words");
         }
 
         public void Theme(JsonElement root)
@@ -222,11 +241,13 @@ public static partial class DesignValidator
             {
                 case "text":
                     Label(b, "text", at, 2000);
+                    TextWithFields(b, at);
                     break;
                 case "field":
-                    Path(Text(b, "path"), at, list: false);
+                    var field = Path(Text(b, "path"), at, list: false);
                     if (b.TryGetProperty("label", out _)) Label(b, "label", at, 200);
-                    Format(b, at);
+                    if (Text(b, "format") == "words") Words(field, at);
+                    else Format(b, at);
                     break;
                 case "image":
                     Range(b, "heightMm", at, 5, 120);
@@ -266,6 +287,28 @@ public static partial class DesignValidator
                 case "qr":
                     Path(Text(b, "path"), at, list: false);
                     Range(b, "sizeMm", at, 10, 80);
+                    break;
+                case "barcode":
+                    Path(Text(b, "path"), at, list: false);
+                    OneOf(b, "kind", at, ["code128", "ean13"]);
+                    Range(b, "heightMm", at, 5, 60);
+                    Range(b, "barMm", at, 0.15, 1);
+                    Flag(b, "showValue", at);
+                    break;
+                case "shape":
+                    OneOf(b, "shape", at, ["rect", "ellipse", "vline"]);
+                    Range(b, "heightMm", at, 2, 250);
+                    Color(b, "fill", at, allowBrand: true, required: false);
+                    if (Text(b, "line") != "none") Color(b, "line", at, allowBrand: true, required: false);
+                    OptionalOneOf(b, "lineStyle", at, ["solid", "dashed", "dotted"]);
+                    if (b.TryGetProperty("lineMm", out _)) Range(b, "lineMm", at, 0.1, 5);
+                    if (b.TryGetProperty("radiusMm", out _)) Range(b, "radiusMm", at, 0, 50);
+                    break;
+                case "signature":
+                    OneOf(b, "shape", at, ["line", "circle", "box"]);
+                    Label(b, "label", at, 200);
+                    Range(b, "heightMm", at, 5, 80);
+                    if (b.TryGetProperty("dataUrl", out _)) Picture(b, at);
                     break;
                 case "line": break;
                 case "pageBreak":

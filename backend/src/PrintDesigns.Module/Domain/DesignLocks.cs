@@ -104,7 +104,11 @@ public static class DesignLocks
     {
         if (node is JsonObject o) foreach (var (_, value) in o) Texts(value, into);
         else if (node is JsonArray a) foreach (var value in a) Texts(value, into);
-        else if (Text(node) is { } text) into.Add(text);
+        else if (Text(node) is { } text)
+        {
+            into.Add(text);
+            foreach (var (path, _) in TextFields.In(text)) into.Add(path);
+        }
     }
 
     private static List<JsonObject> Objects(JsonNode? list) => (list as JsonArray)?.OfType<JsonObject>().ToList() ?? [];

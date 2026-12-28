@@ -18,6 +18,17 @@
 .pd-image img { display: inline-block; max-width: 100%; object-fit: contain; }
 .pd-qr { line-height: 0; }
 .pd-qr svg { display: inline-block; max-width: 100%; height: auto; }
+.pd-bars { display: inline-block; max-width: 100%; text-align: center; line-height: 1.4; }
+.pd-bars svg { display: block; max-width: 100%; background: #fff; fill: #000; }
+.pd-root { --pd-shape: #98a2b3; }
+.pd-shape-box { margin-inline: auto; }
+.pd-free-item > .pd-shape, .pd-free-item > .pd-shape > .pd-shape-box { height: 100% !important; }
+.pd-signature { text-align: center; break-inside: avoid; }
+.pd-signature img { display: block; height: 100%; max-width: 100%; margin-inline: auto; object-fit: contain; }
+.pd-sign-line { border-bottom: 1px solid currentColor; margin-bottom: 1mm; }
+.pd-sign-place { display: inline-flex; align-items: center; justify-content: center; max-width: 100%; border: 1px dashed var(--pd-shape); color: #667085; }
+.pd-sign-circle { border-radius: 50%; }
+.pd-sign-box { width: 100%; }
 .pd-placeholder { display: inline-flex; align-items: center; justify-content: center; min-width: 25mm; border: 1px dashed #98a2b3; color: #667085; font-size: 9pt; line-height: 1.4; }
 .pd-line hr { border: 0; border-top: 1px solid; margin: 2mm 0; }
 
@@ -85,7 +96,8 @@ div.pd-pageBreak { break-after: page; }
 
 /* A roll has no pages and is usually printed in black only: no grey text. tableLook.ts leaves out the filled bars. */
 .pd-roll div.pd-pageBreak { break-after: auto; }
-.pd-roll .pd-label, .pd-roll .pd-totals-table th, .pd-roll .pd-empty { color: inherit; }
+.pd-roll { --pd-shape: #1d2939; }
+.pd-roll .pd-sign-place, .pd-roll .pd-label, .pd-roll .pd-totals-table th, .pd-roll .pd-empty { color: inherit; }
 
 /* Print page: a table repeats its head on every page, and the fixed footer sits in the space tfoot keeps free. */
 .pd-paper > thead > tr > td, .pd-paper > tbody > tr > td, .pd-paper > tfoot > tr > td { padding: 0; vertical-align: top; }

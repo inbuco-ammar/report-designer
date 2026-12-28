@@ -15,7 +15,8 @@ using PrintDesigns.Infrastructure;
 namespace PrintDesigns;
 
 public sealed record PreviewRequest(string DocumentType, JsonObject Content, long? DocumentId, Dictionary<string, string?>? Params, long? DesignId = null);
-public sealed record RunReport(Dictionary<string, string?>? Params);
+/// <param name="Export">For an Excel file: longer lists than a page can show.</param>
+public sealed record RunReport(Dictionary<string, string?>? Params, bool Export = false);
 
 public sealed record DocumentTypeView(string DocumentType, string NameAr, string NameEn, IReadOnlyList<FieldDefinition> Fields, JsonObject Sample);
 
@@ -123,7 +124,7 @@ public static class PrintDesignsModule
         g.MapGet("/reports", (TenantDocumentService s, CancellationToken ct) => s.ReportsAsync(ct));
         g.MapGet("/reports/{source}/{id:long}", (string source, long id, TenantDocumentService s, CancellationToken ct) => s.ReportAsync(source, id, ct));
         g.MapPost("/reports/{source}/{id:long}/run", async (string source, long id, RunReport input, TenantDocumentService s, CancellationToken ct) =>
-            await s.RunReportAsync((await s.ReportAsync(source, id, ct)).Content.ToJsonString(), input.Params, ct));
+            await s.RunReportAsync((await s.ReportAsync(source, id, ct)).Content.ToJsonString(), input.Params, ct, input.Export));
         g.MapPost("/reports/{source}/{id:long}/pdf", async (string source, long id, RunReport input, TenantDocumentService s, IPdfRenderer pdf, CancellationToken ct) =>
         {
             var report = await s.ReportAsync(source, id, ct);
@@ -141,6 +142,16 @@ public static class PrintDesignsModule
         g.MapGet("/choices", (TenantDocumentService s, CancellationToken ct) => s.ChoicesAsync(ct));
         g.MapPut("/choices/{documentType}", (string documentType, ChooseDesign input, TenantDocumentService s, CancellationToken ct) =>
             s.ChooseAsync(documentType, input, ct));
+        g.MapPut("/choices/{documentType}/{paper}/main", async (string documentType, string paper, TenantDocumentService s, CancellationToken ct) =>
+        {
+            await s.SetMainPaperAsync(documentType, paper, ct);
+            return Results.NoContent();
+        });
+        g.MapDelete("/choices/{documentType}/{paper}", async (string documentType, string paper, TenantDocumentService s, CancellationToken ct) =>
+        {
+            await s.ForgetChoiceAsync(documentType, paper, ct);
+            return Results.NoContent();
+        });
 
         g.MapGet("/designs", (TenantDesignsDbContext db, TimeProvider t, CancellationToken ct) => new DesignService(db, t).ListAsync(ct));
         g.MapGet("/designs/{id:long}", (long id, TenantDesignsDbContext db, TimeProvider t, CancellationToken ct) => new DesignService(db, t).GetAsync(id, ct));
@@ -209,8 +220,8 @@ public static class PrintDesignsModule
             await s.IssueAsync(documentType, id, ct);
             return Results.NoContent();
         });
-        g.MapGet("/documents/{documentType}/{id:long}/pdf", async (string documentType, long id, TenantDocumentService s, CancellationToken ct) =>
-            Results.File(await s.PdfAsync(documentType, id, ct), "application/pdf"));
+        g.MapGet("/documents/{documentType}/{id:long}/pdf", async (string documentType, long id, string? paper, TenantDocumentService s, CancellationToken ct) =>
+            Results.File(await s.PdfAsync(documentType, id, paper, ct), "application/pdf"));
     }
 
     private static string Copy(string name, string prefix) => prefix + (name.Length > 130 ? name[..130] : name);

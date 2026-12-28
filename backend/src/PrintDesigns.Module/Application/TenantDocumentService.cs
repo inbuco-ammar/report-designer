@@ -10,8 +10,9 @@ namespace PrintDesigns.Application;
 
 public sealed record GalleryItem(long Id, string DocumentType, string NameAr, string NameEn, int Version, DateTime UpdatedAt, JsonNode Content);
 
+/// <param name="IsMain">This paper is printed when nobody asks for a certain one.</param>
 /// <param name="IsDefault">True when the tenant has not chosen and the platform default applies.</param>
-public sealed record ChoiceView(string DocumentType, string Source, long DesignId, int Version, string NameAr, string NameEn, bool IsDefault, int? NewerVersion);
+public sealed record ChoiceView(string DocumentType, string Paper, bool IsMain, string Source, long DesignId, int Version, string NameAr, string NameEn, bool IsDefault, int? NewerVersion);
 
 public sealed record ChooseDesign(string Source, long DesignId);
 public sealed record NewCustomField(string DocumentType, string Code, string LabelAr, string LabelEn, string DataType);
@@ -22,7 +23,7 @@ public sealed record ReportView(ReportRow Report, JsonNode Content);
 public sealed record DocumentRow(DocumentSummary Document, DateTime? IssuedAt, DocumentDesignView? Design);
 
 /// <param name="NewerVersion">Only while it can still be taken: published, and the document is not issued.</param>
-public sealed record DocumentDesignView(string Source, long DesignId, int Version, string NameAr, string NameEn, int? NewerVersion);
+public sealed record DocumentDesignView(string Paper, string Source, long DesignId, int Version, string NameAr, string NameEn, int? NewerVersion);
 
 /// <summary>What a tenant does with designs: choose one, add its own fields, preview and issue documents.</summary>
 public sealed partial class TenantDocumentService(
@@ -106,8 +107,8 @@ public sealed partial class TenantDocumentService(
         return new(new(source, id, design.NameAr, design.NameEn, design.PublishedVersion), JsonNode.Parse(json)!);
     }
 
-    public async Task<JsonObject> RunReportAsync(string designJson, Dictionary<string, string?>? parameters, CancellationToken ct) =>
-        await reports.RunAsync(designJson, parameters, await branding.GetAsync(ct), db, ct);
+    public async Task<JsonObject> RunReportAsync(string designJson, Dictionary<string, string?>? parameters, CancellationToken ct, bool export = false) =>
+        await reports.RunAsync(designJson, parameters, await branding.GetAsync(ct), db, ct, export);
 
     // ---- Fields ---------------------------------------------------------------------------------
 
@@ -146,13 +147,13 @@ public sealed partial class TenantDocumentService(
     public async Task DeleteCustomFieldAsync(long id, CancellationToken ct)
     {
         var field = await db.CustomFields.FirstOrDefaultAsync(f => f.Id == id, ct) ?? throw PrintDesignException.NotFound();
-        var path = $"\"custom.{field.Code}\"";
+        var path = $"custom.{field.Code}";
         var drafts = await db.Designs.AsNoTracking().Where(d => d.DocumentType == field.DocumentType && d.DraftJson != null).Select(d => d.DraftJson!).ToListAsync(ct);
         var live = await (from d in db.Designs.AsNoTracking()
                           join v in db.Versions on new { d.Id, V = d.PublishedVersion } equals new { Id = v.DesignId, V = v.Version }
                           where d.DocumentType == field.DocumentType
                           select v.ContentJson).ToListAsync(ct);
-        if (drafts.Concat(live).Any(json => json.Contains(path, StringComparison.Ordinal))) throw PrintDesignException.Conflict("FIELD_IN_USE");
+        if (drafts.Concat(live).Any(json => TextFields.Mentions(json, path))) throw PrintDesignException.Conflict("FIELD_IN_USE");
 
         db.CustomFieldValues.RemoveRange(db.CustomFieldValues.Where(v => v.FieldId == id));
         db.CustomFields.Remove(field);
@@ -195,27 +196,52 @@ public sealed partial class TenantDocumentService(
     public async Task<IReadOnlyList<ChoiceView>> ChoicesAsync(CancellationToken ct)
     {
         var result = new List<ChoiceView>();
-        foreach (var source in catalog.All)
-            if (await ChoiceAsync(source.DocumentType, ct) is { } choice) result.Add(choice);
+        foreach (var source in catalog.All) result.AddRange(await ChoicesAsync(source.DocumentType, ct));
         return result;
     }
 
+    /// <summary>The paper follows from the design, so a receipt never takes the place of the design for sheets.</summary>
     public async Task<ChoiceView> ChooseAsync(string documentType, ChooseDesign input, CancellationToken ct)
     {
         catalog.Get(documentType);
         var design = await PublishedAsync(documentType, input, ct);
-        var choice = await db.Choices.FirstOrDefaultAsync(c => c.DocumentType == documentType, ct);
+        var paper = design.Paper!;
+        var choice = await db.Choices.FirstOrDefaultAsync(c => c.DocumentType == documentType && c.Paper == paper, ct);
         if (choice is null)
         {
-            choice = new PrintDesignChoice { DocumentType = documentType, Source = input.Source };
+            choice = new PrintDesignChoice { DocumentType = documentType, Paper = paper, Source = input.Source };
             db.Choices.Add(choice);
         }
         choice.Source = input.Source;
         choice.DesignId = design.Id;
         choice.Version = design.PublishedVersion;
-        choice.UpdatedAt = clock.GetUtcNow().UtcDateTime;
+        choice.UpdatedAt = Now;
         await db.SaveChangesAsync(ct);
-        return (await ChoiceAsync(documentType, ct))!;
+        return (await ChoicesAsync(documentType, ct)).First(c => c.Paper == paper);
+    }
+
+    /// <summary>Which paper is printed when nobody asks for a certain one.</summary>
+    public async Task SetMainPaperAsync(string documentType, string paper, CancellationToken ct)
+    {
+        catalog.Get(documentType);
+        PrintPaper.Checked(paper);
+        var wanted = (await ChoicesAsync(documentType, ct)).FirstOrDefault(c => c.Paper == paper) ?? throw PrintDesignException.Conflict("NO_DESIGN");
+        var rows = await db.Choices.Where(c => c.DocumentType == documentType).ToListAsync(ct);
+        foreach (var row in rows) row.IsMain = row.Paper == paper;
+        // The sheet is the main paper anyway, so a tenant that has not chosen a design for it keeps following the platform.
+        if (wanted.IsDefault && paper != PrintPaper.Sheet)
+            db.Choices.Add(new PrintDesignChoice
+            {
+                DocumentType = documentType, Paper = paper, IsMain = true, Source = wanted.Source, DesignId = wanted.DesignId, Version = wanted.Version, UpdatedAt = Now,
+            });
+        await db.SaveChangesAsync(ct);
+    }
+
+    /// <summary>Back to the platform's design for this paper, or to none when it has none.</summary>
+    public async Task ForgetChoiceAsync(string documentType, string paper, CancellationToken ct)
+    {
+        PrintPaper.Checked(paper);
+        await db.Choices.Where(c => c.DocumentType == documentType && c.Paper == paper).ExecuteDeleteAsync(ct);
     }
 
     /// <summary>Gives one document its own design. Null goes back to the usual design.</summary>
@@ -236,13 +262,14 @@ public sealed partial class TenantDocumentService(
             var design = await PublishedAsync(documentType, input, ct);
             if (row is null)
             {
-                row = new PrintDocumentDesign { DocumentType = documentType, DocumentId = documentId, Source = input.Source };
+                row = new PrintDocumentDesign { DocumentType = documentType, DocumentId = documentId, Paper = design.Paper!, Source = input.Source };
                 db.DocumentDesigns.Add(row);
             }
+            row.Paper = design.Paper!;
             row.Source = input.Source;
             row.DesignId = design.Id;
             row.Version = design.PublishedVersion;
-            row.UpdatedAt = clock.GetUtcNow().UtcDateTime;
+            row.UpdatedAt = Now;
         }
         await db.SaveChangesAsync(ct);
     }
@@ -260,14 +287,17 @@ public sealed partial class TenantDocumentService(
         return design.Status == DesignStatus.Published ? design : throw PrintDesignException.Conflict("DESIGN_NOT_PUBLISHED");
     }
 
-    /// <summary>A tenant that publishes its own design in use wants it live, so the choices follow.</summary>
+    /// <summary>
+    /// A tenant that publishes its own design in use wants it live, so the choices follow. When the new version is for other paper,
+    /// the usual design stays on the old version: otherwise an invoice for the office printer would come out as a receipt.
+    /// </summary>
     public async Task FollowOwnDesignAsync(DesignSummary design, CancellationToken ct)
     {
-        var now = clock.GetUtcNow().UtcDateTime;
-        await db.Choices.Where(c => c.DocumentType == design.DocumentType && c.Source == DesignSource.Tenant && c.DesignId == design.Id)
+        var now = Now;
+        await db.Choices.Where(c => c.DocumentType == design.DocumentType && c.Source == DesignSource.Tenant && c.DesignId == design.Id && c.Paper == design.Paper)
             .ExecuteUpdateAsync(u => u.SetProperty(c => c.Version, design.PublishedVersion).SetProperty(c => c.UpdatedAt, now), ct);
         await db.DocumentDesigns.Where(d => d.Source == DesignSource.Tenant && d.DesignId == design.Id)
-            .ExecuteUpdateAsync(u => u.SetProperty(d => d.Version, design.PublishedVersion).SetProperty(d => d.UpdatedAt, now), ct);
+            .ExecuteUpdateAsync(u => u.SetProperty(d => d.Version, design.PublishedVersion).SetProperty(d => d.Paper, design.Paper).SetProperty(d => d.UpdatedAt, now), ct);
     }
 
     public async Task EnsureNotChosenAsync(long designId, CancellationToken ct)
@@ -279,21 +309,30 @@ public sealed partial class TenantDocumentService(
             throw PrintDesignException.Conflict("DESIGN_IN_USE");
     }
 
-    private async Task<ChoiceView?> ChoiceAsync(string documentType, CancellationToken ct)
+    /// <summary>One for each paper that has a design: the tenant's choice, or else the first general one.</summary>
+    private async Task<IReadOnlyList<ChoiceView>> ChoicesAsync(string documentType, CancellationToken ct)
     {
-        var choice = await db.Choices.AsNoTracking().FirstOrDefaultAsync(c => c.DocumentType == documentType, ct);
-        if (choice is null)
+        var rows = await db.Choices.AsNoTracking().Where(c => c.DocumentType == documentType).ToDictionaryAsync(c => c.Paper, ct);
+        var result = new List<ChoiceView>();
+        foreach (var paper in PrintPaper.All)
         {
-            var first = await platform.Designs.AsNoTracking()
-                .Where(d => d.DocumentType == documentType && d.Status == DesignStatus.Published).OrderBy(d => d.Id).FirstOrDefaultAsync(ct);
-            return first is null ? null
-                : new(documentType, DesignSource.Global, first.Id, first.PublishedVersion, first.NameAr, first.NameEn, true, null);
+            if (!rows.TryGetValue(paper, out var row))
+            {
+                var first = await platform.Designs.AsNoTracking()
+                    .Where(d => d.DocumentType == documentType && d.Status == DesignStatus.Published && d.Paper == paper).OrderBy(d => d.Id)
+                    .Select(d => new { d.Id, d.PublishedVersion, d.NameAr, d.NameEn }).FirstOrDefaultAsync(ct);
+                if (first is not null) result.Add(new(documentType, paper, false, DesignSource.Global, first.Id, first.PublishedVersion, first.NameAr, first.NameEn, true, null));
+                continue;
+            }
+            DesignDbContext owner = row.Source == DesignSource.Global ? platform : db;
+            var design = await owner.Designs.AsNoTracking().Where(d => d.Id == row.DesignId)
+                .Select(d => new { d.NameAr, d.NameEn, d.Status, d.PublishedVersion, d.Paper }).FirstAsync(ct);
+            var newer = design.Status == DesignStatus.Published && design.PublishedVersion > row.Version && design.Paper == paper ? design.PublishedVersion : (int?)null;
+            result.Add(new(documentType, paper, row.IsMain, row.Source, row.DesignId, row.Version, design.NameAr, design.NameEn, false, newer));
         }
-
-        DesignDbContext owner = choice.Source == DesignSource.Global ? platform : db;
-        var design = await owner.Designs.AsNoTracking().FirstAsync(d => d.Id == choice.DesignId, ct);
-        var newer = design.Status == DesignStatus.Published && design.PublishedVersion > choice.Version ? design.PublishedVersion : (int?)null;
-        return new(documentType, choice.Source, choice.DesignId, choice.Version, design.NameAr, design.NameEn, false, newer);
+        // They are in the order of PrintPaper.All, so without a main one it is the sheet, if there is one.
+        if (result.Count > 0 && !result.Any(c => c.IsMain)) result[0] = result[0] with { IsMain = true };
+        return result;
     }
 
     // ---- Documents ------------------------------------------------------------------------------
@@ -301,8 +340,9 @@ public sealed partial class TenantDocumentService(
     public async Task<IReadOnlyList<DocumentRow>> DocumentsAsync(string documentType, CancellationToken ct)
     {
         var documents = await catalog.Get(documentType).ListAsync(ct);
-        var issued = await db.IssuedDocuments.AsNoTracking().Where(i => i.DocumentType == documentType)
-            .Select(i => new { i.DocumentId, i.IssuedAt, i.DesignSource, i.DesignId, i.DesignVersion }).ToDictionaryAsync(i => i.DocumentId, ct);
+        // The first file of a document is the main one.
+        var issued = (await db.IssuedDocuments.AsNoTracking().Where(i => i.DocumentType == documentType).OrderBy(i => i.Id)
+            .Select(i => new { i.DocumentId, i.Paper, i.IssuedAt, i.DesignSource, i.DesignId, i.DesignVersion }).ToListAsync(ct)).DistinctBy(i => i.DocumentId).ToDictionary(i => i.DocumentId);
         var chosen = await db.DocumentDesigns.AsNoTracking().Where(d => d.DocumentType == documentType).ToDictionaryAsync(d => d.DocumentId, ct);
 
         var designs = new Dictionary<(string Source, long Id), (string NameAr, string NameEn, int? Live)>();
@@ -311,12 +351,12 @@ public sealed partial class TenantDocumentService(
                 .Select(d => new { d.Id, d.NameAr, d.NameEn, d.Status, d.PublishedVersion }).ToListAsync(ct))
                 designs[(source, d.Id)] = (d.NameAr, d.NameEn, d.Status == DesignStatus.Published ? d.PublishedVersion : null);
 
-        DocumentDesignView? View(string source, long id, int version, bool open) => designs.TryGetValue((source, id), out var d)
-            ? new(source, id, version, d.NameAr, d.NameEn, open && d.Live > version ? d.Live : null) : null;
+        DocumentDesignView? View(string paper, string source, long id, int version, bool open) => designs.TryGetValue((source, id), out var d)
+            ? new(paper, source, id, version, d.NameAr, d.NameEn, open && d.Live > version ? d.Live : null) : null;
 
         return documents.Select(d => issued.TryGetValue(d.Id, out var i)
-            ? new DocumentRow(d, DateTime.SpecifyKind(i.IssuedAt, DateTimeKind.Utc), View(i.DesignSource, i.DesignId, i.DesignVersion, false))
-            : new DocumentRow(d, null, chosen.TryGetValue(d.Id, out var c) ? View(c.Source, c.DesignId, c.Version, true) : null)).ToList();
+            ? new DocumentRow(d, DateTime.SpecifyKind(i.IssuedAt, DateTimeKind.Utc), View(i.Paper, i.DesignSource, i.DesignId, i.DesignVersion, false))
+            : new DocumentRow(d, null, chosen.TryGetValue(d.Id, out var c) ? View(c.Paper, c.Source, c.DesignId, c.Version, true) : null)).ToList();
     }
 
     public async Task<JsonObject> DataAsync(string documentType, long documentId, CancellationToken ct) =>
@@ -341,55 +381,91 @@ public sealed partial class TenantDocumentService(
     }
 
     /// <summary>The issued file when there is one, otherwise a preview with the document's design.</summary>
-    public async Task<byte[]> PdfAsync(string documentType, long documentId, CancellationToken ct)
+    /// <param name="paper">Null for the main paper of this document.</param>
+    public async Task<byte[]> PdfAsync(string documentType, long documentId, string? paper, CancellationToken ct)
     {
-        if (await IssuedPdfAsync(documentType, documentId, ct) is { } issued) return issued;
-        var (_, _, _, json) = await DesignOfAsync(documentType, documentId, ct);
+        if (paper is not null) PrintPaper.Checked(paper);
+        if (await IssuedPdfAsync(documentType, documentId, paper, ct) is { } issued) return issued;
+
+        var design = await DesignOfAsync(documentType, documentId, paper, ct);
+        // Issued, but never printed on this paper. The data of that moment is used, and the file is kept, so that reprints are the same here too.
+        if (await db.IssuedDocuments.AsNoTracking().Where(i => i.DocumentType == documentType && i.DocumentId == documentId).OrderBy(i => i.Id)
+            .Select(i => new { i.DocumentNumber, i.DataJson }).FirstOrDefaultAsync(ct) is { } first)
+        {
+            db.IssuedDocuments.Add(await FrozenAsync(documentType, documentId, first.DocumentNumber, first.DataJson, design, ct));
+            await KeepFirstAsync(documentType, documentId, design.Paper, ct);
+            return (await IssuedPdfAsync(documentType, documentId, design.Paper, ct))!;
+        }
         var (_, data) = await LoadAsync(documentType, documentId, ct);
-        return await pdf.RenderAsync(new JsonObject { ["design"] = JsonNode.Parse(json), ["data"] = data }, ct);
+        return await pdf.RenderAsync(new JsonObject { ["design"] = JsonNode.Parse(design.Json), ["data"] = data }, ct);
     }
 
+    /// <summary>Makes the file for the main paper, and for every other paper that the tenant chose a design for.</summary>
     public async Task IssueAsync(string documentType, long documentId, CancellationToken ct)
     {
         if (await db.IssuedDocuments.AnyAsync(i => i.DocumentType == documentType && i.DocumentId == documentId, ct)) return;
-        var (source, designId, version, json) = await DesignOfAsync(documentType, documentId, ct);
+        List<DesignInUse> designs = [await DesignOfAsync(documentType, documentId, null, ct)];
+        foreach (var choice in await ChoicesAsync(documentType, ct))
+            if (!choice.IsDefault && choice.Paper != designs[0].Paper) designs.Add(await DesignOfAsync(documentType, documentId, choice.Paper, ct));
+
         var (number, data) = await LoadAsync(documentType, documentId, ct);
         var dataJson = data.ToJsonString();
-        var file = await pdf.RenderAsync(new JsonObject { ["design"] = JsonNode.Parse(json), ["data"] = data }, ct);
-
-        db.IssuedDocuments.Add(new IssuedDocument
+        var files = new List<IssuedDocument>();
+        foreach (var design in designs) files.Add(await FrozenAsync(documentType, documentId, number, dataJson, design, ct));
+        // The main one gets the lowest number.
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        foreach (var file in files)
         {
-            DocumentType = documentType,
-            DocumentId = documentId,
-            DocumentNumber = number,
-            DesignSource = source,
-            DesignId = designId,
-            DesignVersion = version,
-            DataJson = dataJson,
-            Pdf = file,
-            IssuedAt = clock.GetUtcNow().UtcDateTime,
-        });
+            db.IssuedDocuments.Add(file);
+            await KeepFirstAsync(documentType, documentId, file.Paper, ct);
+        }
+        await transaction.CommitAsync(ct);
+    }
+
+    private async Task<IssuedDocument> FrozenAsync(string documentType, long documentId, string number, string dataJson, DesignInUse design, CancellationToken ct) => new()
+    {
+        DocumentType = documentType,
+        DocumentId = documentId,
+        Paper = design.Paper,
+        DocumentNumber = number,
+        DesignSource = design.Source,
+        DesignId = design.DesignId,
+        DesignVersion = design.Version,
+        DataJson = dataJson,
+        Pdf = await pdf.RenderAsync(new JsonObject { ["design"] = JsonNode.Parse(design.Json), ["data"] = JsonNode.Parse(dataJson) }, ct),
+        IssuedAt = Now,
+    };
+
+    /// <summary>Two people may do this at the same moment. The unique index keeps the first file.</summary>
+    private async Task KeepFirstAsync(string documentType, long documentId, string paper, CancellationToken ct)
+    {
         try { await db.SaveChangesAsync(ct); }
         catch (DbUpdateException)
         {
-            // Two people issued it at the same moment. The unique index keeps the first file.
             db.ChangeTracker.Clear();
-            if (await IssuedPdfAsync(documentType, documentId, ct) is null) throw;
+            if (await IssuedPdfAsync(documentType, documentId, paper, ct) is null) throw;
         }
     }
 
-    private async Task<byte[]?> IssuedPdfAsync(string documentType, long documentId, CancellationToken ct) =>
-        await db.IssuedDocuments.AsNoTracking().Where(i => i.DocumentType == documentType && i.DocumentId == documentId).Select(i => i.Pdf).FirstOrDefaultAsync(ct);
+    private async Task<byte[]?> IssuedPdfAsync(string documentType, long documentId, string? paper, CancellationToken ct) =>
+        await db.IssuedDocuments.AsNoTracking().Where(i => i.DocumentType == documentType && i.DocumentId == documentId && (paper == null || i.Paper == paper))
+            .OrderBy(i => i.Id).Select(i => i.Pdf).FirstOrDefaultAsync(ct);
 
-    /// <summary>The design chosen for this document, or else the usual one.</summary>
-    private async Task<(string Source, long DesignId, int Version, string Json)> DesignOfAsync(string documentType, long documentId, CancellationToken ct)
+    private sealed record DesignInUse(string Paper, string Source, long DesignId, int Version, string Json);
+
+    /// <summary>The design chosen for this document, when it is for the wanted paper, or else the usual one.</summary>
+    private async Task<DesignInUse> DesignOfAsync(string documentType, long documentId, string? paper, CancellationToken ct)
     {
         var own = await db.DocumentDesigns.AsNoTracking().FirstOrDefaultAsync(d => d.DocumentType == documentType && d.DocumentId == documentId, ct);
-        var usual = own is null ? await ChoiceAsync(documentType, ct) ?? throw PrintDesignException.Conflict("NO_DESIGN") : null;
-        var (source, id, version) = own is not null ? (own.Source, own.DesignId, own.Version) : (usual!.Source, usual.DesignId, usual.Version);
-        DesignDbContext owner = source == DesignSource.Global ? platform : db;
-        return (source, id, version, await new DesignService(owner, clock).VersionJsonAsync(id, version, ct));
+        if (own is not null && (paper is null || own.Paper == paper)) return await InUse(own.Paper, own.Source, own.DesignId, own.Version);
+        var usual = (await ChoicesAsync(documentType, ct)).FirstOrDefault(c => paper is null ? c.IsMain : c.Paper == paper) ?? throw PrintDesignException.Conflict("NO_DESIGN");
+        return await InUse(usual.Paper, usual.Source, usual.DesignId, usual.Version);
+
+        async Task<DesignInUse> InUse(string on, string source, long id, int version) =>
+            new(on, source, id, version, await new DesignService(source == DesignSource.Global ? platform : db, clock).VersionJsonAsync(id, version, ct));
     }
+
+    private DateTime Now => clock.GetUtcNow().UtcDateTime;
 
     private async Task<(string Number, JsonObject Data)> LoadAsync(string documentType, long documentId, CancellationToken ct)
     {

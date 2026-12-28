@@ -23,6 +23,8 @@ public sealed partial record ReportDefinition(List<ReportDataset>? Datasets, Lis
 {
     public const string DocumentType = "REPORT";
     public const int MaxRows = 5000;
+    /// <summary>An Excel file has no pages to draw, so it takes far longer lists.</summary>
+    public const int MaxExportRows = 50_000;
 
     public static readonly string[] Aggregates = ["NONE", "SUM", "AVG", "MIN", "MAX", "COUNT", "COUNT_DISTINCT"];
     public static readonly string[] Steps = ["NONE", "MONTH", "YEAR"];

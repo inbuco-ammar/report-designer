@@ -1,5 +1,6 @@
 import { isEmpty } from './data'
 import type { Format, Label } from './model'
+import { amountInWords } from './words'
 
 export type Lang = 'ar' | 'en'
 export type PageLang = Lang | 'both'
@@ -19,6 +20,7 @@ export function format(value: unknown, as: Format, lang: Lang, currency = 'SAR')
   if (!Number.isFinite(n)) return String(value)
   if (as === 'percent') return new Intl.NumberFormat(LOCALE[lang], { style: 'percent', maximumFractionDigits: 2 }).format(n)
   if (as === 'number') return new Intl.NumberFormat(LOCALE[lang], { maximumFractionDigits: 3 }).format(n)
+  if (as === 'words') return amountInWords(n, lang, currency) ?? format(n, 'currency', lang, currency)
   const digits = new Intl.NumberFormat('en', { style: 'currency', currency }).resolvedOptions().maximumFractionDigits
   return new Intl.NumberFormat(LOCALE[lang], { minimumFractionDigits: digits, maximumFractionDigits: digits }).format(n)
 }

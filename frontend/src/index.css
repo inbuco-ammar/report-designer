@@ -29,7 +29,7 @@ body { background: var(--page); color: var(--ink); }
 .dz-over { outline: 2px solid #465fff; outline-offset: 2px; }
 .dz-empty { min-height: 14mm; }
 .dz-hint { position: absolute; inset: 0; display: grid; place-items: center; font-size: 11px; color: #98a2b3; border: 1px dashed #d0d5dd; font-weight: 400; }
-.eb { position: relative; cursor: grab; }
+.eb { position: relative; cursor: grab; user-select: none; }
 .eb:hover { outline: 1px solid #a4b4ff; }
 .eb.eb-on { outline: 2px solid #465fff; }
 .eb-over::after { content: ''; position: absolute; inset-inline: 0; bottom: -2px; height: 3px; background: #465fff; }
@@ -39,7 +39,26 @@ body { background: var(--page); color: var(--ink); }
 .eb-tools button { padding: 3px; border-radius: 3px; cursor: pointer; }
 .eb-tools button:hover { background: #3641f5; }
 .eb .pd-free-area { background: repeating-linear-gradient(0deg, #f2f4f7 0 1px, transparent 1px 5mm), repeating-linear-gradient(90deg, #f2f4f7 0 1px, transparent 1px 5mm); }
-.fm { cursor: move; touch-action: none; user-select: none; outline: 1px dashed #d0d5dd; }
-.fm.fm-on { overflow: visible; z-index: 10; }
-.fm-corner { position: absolute; bottom: -5px; inset-inline-end: -5px; width: 10px; height: 10px; background: #465fff; border: 2px solid #fff; border-radius: 2px; cursor: nwse-resize; }
-.fm-size { position: absolute; top: 100%; inset-inline-start: 0; background: #101828; color: #fff; font-size: 9px; padding: 1px 5px; border-radius: 3px; white-space: nowrap; }
+/* In a free area a shape fills its box, also through the designer's own wrappers. */
+.fm > .eb:has(> div > .pd-shape), .fm > .eb > div:has(> .pd-shape), .fm .pd-shape, .fm .pd-shape-box { height: 100% !important; }
+.fm { cursor: move; user-select: none; outline: 1px dashed #d0d5dd; }
+.fm.fm-on { overflow: visible; touch-action: none; }
+.fm-guide { position: absolute; z-index: 30; border: 0 solid #f04438; border-inline-start-width: 1px; border-top-width: 1px; pointer-events: none; }
+.ruled { display: grid; grid-template-columns: 6mm auto; grid-template-rows: 6mm auto; }
+.ruled > :last-child { grid-area: 2 / 2; }
+.ruler { position: sticky; z-index: 40; background: var(--panel); }
+.ruler-x { grid-area: 1 / 2; top: 0; }
+.ruler-y { grid-area: 2 / 1; inset-inline-start: 0; }
+.ruler svg { display: block; direction: ltr; }
+.ruler path { stroke: var(--muted); stroke-width: 0.15; fill: none; }
+.ruler text { fill: var(--muted); font-size: 2.6px; }
+.ruler-mark { fill: #465fff; opacity: 0.25; }
+.fm-corner { z-index: 15; position: absolute; bottom: -5px; inset-inline-end: -5px; width: 10px; height: 10px; background: #465fff; border: 2px solid #fff; border-radius: 2px; cursor: nwse-resize; }
+.fm-size { z-index: 30; position: absolute; top: 100%; inset-inline-start: 0; background: #101828; color: #fff; font-size: 9px; padding: 1px 5px; border-radius: 3px; white-space: nowrap; }
+
+/* A finger needs more room than a mouse. */
+@media (pointer: coarse) {
+  .eb-tools { gap: 4px; padding: 4px 6px; }
+  .eb-tools button { padding: 7px; }
+  .fm-corner { width: 20px; height: 20px; bottom: -10px; inset-inline-end: -10px; }
+}

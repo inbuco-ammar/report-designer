@@ -1,7 +1,10 @@
+import type { BarcodeKind } from './barcode'
+
 export type Label = { ar: string; en: string }
 export type Align = 'start' | 'center' | 'end'
-export type Format = 'text' | 'number' | 'currency' | 'date' | 'percent'
-export type FieldType = Format | 'list'
+/** 'words' writes an amount out, with its currency. Only for a single amount: in a field or inside text. */
+export type Format = 'text' | 'number' | 'currency' | 'date' | 'percent' | 'words'
+export type FieldType = Exclude<Format, 'words'> | 'list'
 export type Agg = 'NONE' | 'SUM' | 'AVG' | 'MIN' | 'MAX' | 'COUNT'
 export type Op = 'exists' | 'eq' | 'ne' | 'gt' | 'lt'
 
@@ -33,6 +36,10 @@ export type TableLook = {
   /** The least height: a row with more text still grows. */
   rowMm?: number
 }
+/** Without a line colour it is automatic, 'none' leaves the line out. In a free area a shape fills its box. */
+export type ShapeBlock = Base & { type: 'shape'; shape: 'rect' | 'ellipse' | 'vline'; heightMm: number; fill?: string; line?: string; lineMm?: number; lineStyle?: 'solid' | 'dashed' | 'dotted'; radiusMm?: number }
+/** A place to sign or stamp by hand, or a picture of the signature or stamp. */
+export type SignatureBlock = Base & { type: 'signature'; shape: 'line' | 'circle' | 'box'; label: Label; heightMm: number; dataUrl?: string }
 export type FreeItem = { x: number; y: number; w: number; h: number; block: Block }
 
 export type Block =
@@ -49,6 +56,9 @@ export type Block =
   | (Base & { type: 'line' })
   | (Base & { type: 'spacer'; heightMm: number })
   | (Base & { type: 'qr'; path: string; sizeMm: number })
+  | (Base & { type: 'barcode'; path: string; kind: BarcodeKind; heightMm: number; barMm: number; showValue?: boolean })
+  | ShapeBlock
+  | SignatureBlock
   | (Base & { type: 'pageBreak' })
 
 export type BlockType = Block['type']
@@ -117,6 +127,14 @@ export function pageSize(page: Page): [number, number | undefined] {
   if (page.size === 'CUSTOM') return [page.widthMm ?? 100, page.heightMm]
   const [w, h] = SIZES[page.size]
   return page.orientation === 'landscape' ? [h, w] : [w, h]
+}
+
+/** The kinds of paper a tenant has a usual design for. The same rule as PrintPaper.cs. */
+export const PAPERS = ['SHEET', 'ROLL80', 'ROLL58'] as const
+export type Paper = (typeof PAPERS)[number]
+export function paperOf(page: Page): Paper {
+  const [w, h] = pageSize(page)
+  return h ? 'SHEET' : w <= 65 ? 'ROLL58' : 'ROLL80'
 }
 
 /** Page numbers are printed inside the bottom margin, so they need some room there. */

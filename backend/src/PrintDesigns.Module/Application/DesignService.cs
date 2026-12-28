@@ -7,7 +7,7 @@ namespace PrintDesigns.Application;
 
 public sealed record DesignSummary(
     long Id, string DocumentType, string NameAr, string NameEn, string Status,
-    int PublishedVersion, bool HasDraft, long? CopiedFromGlobalId, DateTime UpdatedAt, int Revision);
+    int PublishedVersion, bool HasDraft, long? CopiedFromGlobalId, DateTime UpdatedAt, int Revision, string? Paper);
 
 public sealed record DesignDetail(DesignSummary Design, JsonNode Content);
 
@@ -71,6 +71,7 @@ public sealed class DesignService(DesignDbContext db, TimeProvider clock)
             ContentJson = design.DraftJson,
             PublishedAt = Now,
         });
+        design.Paper = PrintPaper.Of(design.DraftJson);
         design.DraftJson = null;
         design.Status = DesignStatus.Published;
         return await SaveAsync(design, ct);
@@ -89,7 +90,7 @@ public sealed class DesignService(DesignDbContext db, TimeProvider clock)
 
     public static DesignSummary Summary(PrintDesign d) => new(
         d.Id, d.DocumentType, d.NameAr, d.NameEn, d.Status, d.PublishedVersion, d.DraftJson is not null,
-        d.CopiedFromGlobalId, DateTime.SpecifyKind(d.UpdatedAt, DateTimeKind.Utc), d.Revision);
+        d.CopiedFromGlobalId, DateTime.SpecifyKind(d.UpdatedAt, DateTimeKind.Utc), d.Revision, d.Paper);
 
     private DateTime Now => clock.GetUtcNow().UtcDateTime;
 
