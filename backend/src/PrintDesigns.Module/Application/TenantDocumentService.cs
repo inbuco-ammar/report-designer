@@ -376,7 +376,7 @@ public sealed partial class TenantDocumentService(
         if (documentType == ReportDefinition.DocumentType) return DocumentCatalog.Compose(await branding.GetAsync(ct), []);
         var custom = new JsonObject();
         foreach (var f in await db.CustomFields.AsNoTracking().Where(f => f.DocumentType == documentType).ToListAsync(ct))
-            custom[f.Code] = f.DataType switch { "NUMBER" => 123, "DATE" => "2026-01-31", _ => f.LabelEn };
+            custom[f.Code] = f.DataType switch { "NUMBER" => 123, "DATE" => "2026-01-31", _ => "ABC-123" };
         return DocumentCatalog.Compose(await branding.GetAsync(ct), catalog.Get(documentType).SampleData, custom);
     }
 

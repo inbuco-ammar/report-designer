@@ -1,12 +1,12 @@
 import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query'
 import i18n from 'i18next'
-import { FileText, Globe, LayoutTemplate, Languages, LibraryBig, ListChecks, ListPlus, Moon, PieChart, Sun, type LucideIcon } from 'lucide-react'
+import { FileText, Globe, LayoutTemplate, Languages, LibraryBig, ListChecks, Moon, PieChart, Sun, type LucideIcon } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { BrowserRouter, Navigate, NavLink, Outlet, Route, Routes } from 'react-router'
 import { designsApi } from '../print-designs/api'
 import { DesignerPage, DesignsPage } from '../print-designs/pages/DesignsPage'
 import { FieldAccessPage } from '../print-designs/pages/FieldAccessPage'
-import { CustomFieldsPage, DocumentsPage, GalleryPage, ReportPage, ReportsPage } from '../print-designs/pages/TenantPages'
+import { DocumentsPage, GalleryPage, ReportPage, ReportsPage } from '../print-designs/pages/TenantPages'
 import { t, type Key } from '../print-designs/strings'
 import { IconButton, Select, Toasts } from '../print-designs/ui'
 
@@ -18,7 +18,7 @@ const tenant = designsApi('tenant')
 
 type Session = { user: string | null; current: string | null; tenants: { key: string; schemaName: string; nameAr: string; nameEn: string }[] }
 const TENANT_MENU: [string, Key, LucideIcon][] = [
-  ['/gallery', 'gallery', LibraryBig], ['/designs', 'myDesigns', LayoutTemplate], ['/reports', 'reports', PieChart], ['/documents', 'documents', FileText], ['/custom-fields', 'customFields', ListPlus],
+  ['/gallery', 'gallery', LibraryBig], ['/designs', 'myDesigns', LayoutTemplate], ['/reports', 'reports', PieChart], ['/documents', 'documents', FileText],
 ]
 
 const store = { get: (k: string) => { try { return localStorage.getItem(k) } catch { return null } }, set: (k: string, v: string) => { try { localStorage.setItem(k, v) } catch { /* private window */ } } }
@@ -92,7 +92,6 @@ function Shell({ dark, onDark, onLang }: { dark: boolean; onDark: () => void; on
         <Route path="/reports" element={<ReportsPage />} />
         <Route path="/reports/:source/:id" element={<ReportPage />} />
         <Route path="/documents" element={<DocumentsPage />} />
-        <Route path="/custom-fields" element={<CustomFieldsPage />} />
       </Route>
       <Route path="/designs/:id" element={<DesignerPage api={tenant} base="/designs" />} />
       <Route path="*" element={<Navigate to="/gallery" replace />} />

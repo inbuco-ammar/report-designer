@@ -1,18 +1,18 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Copy, Eye, FileCheck2, FileDown, FileSpreadsheet, Lock, Play, Plus, SquarePen, Trash2 } from 'lucide-react'
+import { Copy, Eye, FileCheck2, FileDown, FileSpreadsheet, Lock, Play, Plus, SquarePen } from 'lucide-react'
 import { useState } from 'react'
 import { useNavigate, useParams } from 'react-router'
 import { designsApi, errorText, EXCEL_ROWS, tenantApi, type Choice, type DocumentRow, type GalleryItem, type ParamValues } from '../api'
 import type { Data } from '../data'
 import { format } from '../format'
 import { holdsLock } from '../designer/tree'
-import { pageSize, paperOf, REPORT, SECTIONS, type Design, type Field, type Paper } from '../model'
+import { pageSize, paperOf, REPORT, SECTIONS, type Design, type Paper } from '../model'
 import { ScreenPage } from '../renderer/Renderer'
 import { FitPage } from './FitPage'
 import { PrintModes } from './PrintModes'
 import { ReportWizard } from './ReportWizard'
 import { fieldLabel, nameOf, t, uiLang, type Key } from '../strings'
-import { Badge, Button, Card, IconButton, Input, LabelInput, Modal, PageHead, PdfModal, Row, saveFile, Select, toast } from '../ui'
+import { Badge, Button, Card, IconButton, Input, Modal, PageHead, PdfModal, Row, saveFile, Select, toast } from '../ui'
 
 const api = designsApi('tenant')
 const fail = (e: unknown) => toast(errorText(e), true)
@@ -248,40 +248,8 @@ function ExtraData({ row, onClose }: { row: DocumentRow; onClose: () => void }) 
   const saved = (data.data?.custom ?? {}) as Record<string, unknown>
   return (
     <Modal title={`${t('extraData')}: ${row.document.number}`} onClose={onClose} footer={<><Button onClick={onClose}>{t('cancel')}</Button><Button look="main" disabled={save.isPending || !data.data} onClick={() => save.mutate()}>{t('save')}</Button></>}>
+      <p className="mb-4 text-sm text-muted">{t('extraDataHint')}</p>
       <div className="space-y-4">{fields.data?.map((f) => <Row key={f.id} label={fieldLabel(f)}><Input maxLength={500} step="any" type={f.dataType === 'DATE' ? 'date' : f.dataType === 'NUMBER' ? 'number' : 'text'} value={draft[f.code] ?? String(saved[f.code] ?? '')} onChange={(e) => setDraft({ ...draft, [f.code]: e.target.value })} /></Row>)}</div>
-    </Modal>
-  )
-}
-
-export function CustomFieldsPage() {
-  const queries = useQueryClient()
-  const fields = useQuery({ queryKey: ['custom-fields'], queryFn: tenantApi.customFields })
-  const [adding, setAdding] = useState(false)
-  const refresh = () => { void queries.invalidateQueries({ queryKey: ['custom-fields'] }); void queries.invalidateQueries({ queryKey: ['types'] }) }
-  const remove = useMutation({ mutationFn: tenantApi.deleteCustomField, onError: fail, onSettled: refresh })
-  return (
-    <>
-      <PageHead title={t('customFields')} hint={t('customFieldsHint')}><Button look="main" onClick={() => setAdding(true)}><Plus size={16} />{t('add')}</Button></PageHead>
-      {fields.data?.length === 0 && <Card className="p-12 text-center text-muted">{t('noFields')}</Card>}
-      {!!fields.data?.length && <Card className="divide-y divide-line">{fields.data.map((f) => (
-        <div key={f.id} className="flex items-center gap-3 px-5 py-3"><span className="flex-1 font-medium">{fieldLabel(f)}</span><code className="text-xs text-muted" dir="ltr">{f.code}</code><Badge>{t(`type.${f.dataType}`)}</Badge>
-          <IconButton label={`${t('remove')}: ${fieldLabel(f)}`} onClick={() => { if (window.confirm(`${t('remove')}: ${fieldLabel(f)}؟`)) remove.mutate(f.id) }}><Trash2 size={16} /></IconButton></div>
-      ))}</Card>}
-      {adding && <NewField onClose={() => setAdding(false)} onDone={() => { refresh(); setAdding(false) }} />}
-    </>
-  )
-}
-
-function NewField({ onClose, onDone }: { onClose: () => void; onDone: () => void }) {
-  const [f, setF] = useState<Pick<Field, 'labelAr' | 'labelEn'> & { code: string; dataType: 'TEXT' | 'NUMBER' | 'DATE' }>({ code: '', labelAr: '', labelEn: '', dataType: 'TEXT' })
-  const add = useMutation({ mutationFn: () => tenantApi.addCustomField({ documentType: TYPE, ...f }), onError: fail, onSuccess: onDone })
-  return (
-    <Modal title={t('customFields')} onClose={onClose} footer={<><Button onClick={onClose}>{t('cancel')}</Button><Button look="main" disabled={add.isPending || !f.labelAr.trim() || !f.labelEn.trim() || !/^[a-z][a-z0-9_]{0,29}$/.test(f.code)} onClick={() => add.mutate()}>{t('add')}</Button></>}>
-      <div className="space-y-4">
-        <Row label={t('label')}><LabelInput value={{ ar: f.labelAr, en: f.labelEn }} onChange={(l) => setF({ ...f, labelAr: l.ar, labelEn: l.en })} /></Row>
-        <Row label={t('code')} hint={t('codeHint')}><Input dir="ltr" value={f.code} maxLength={30} onChange={(e) => setF({ ...f, code: e.target.value })} /></Row>
-        <Row label={t('kind')}><Select value={f.dataType} onChange={(e) => setF({ ...f, dataType: e.target.value as 'TEXT' })}>{(['TEXT', 'NUMBER', 'DATE'] as const).map((x) => <option key={x} value={x}>{t(`type.${x}`)}</option>)}</Select></Row>
-      </div>
     </Modal>
   )
 }

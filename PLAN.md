@@ -65,6 +65,12 @@ Looked at the public trial of Stimulsoft's designer on 28 December 2026, for ide
   - Checked: 38 files opened in Excel 16 without repair and with the same totals after recalculation. Not opened in LibreOffice or Google Sheets.
   - No database change.
 
+- [x] **Fields filled in by hand, inside the designer.** Done on 28 December 2026.
+  - The separate "Custom fields" page is gone. In a tenant's invoice design, the Data tab has two parts: "Fields you fill in" (add, place, delete) and "System fields".
+  - The question mark opens a guide with a small invoice: system field, field filled in by hand, or fixed text (`OwnFields.tsx`).
+  - A new field needs a name only. The code is made automatically. If the name matches a system field, the dialog offers that field instead (`ownFields.ts`).
+  - Not shown to the platform admin or in reports. Values are still typed on the invoices page, with the pencil.
+
 ## 1. Decisions
 
 - Build a complete example here first, then merge it into the main project.
@@ -82,7 +88,7 @@ Looked at the public trial of Stimulsoft's designer on 28 December 2026, for ide
 | Tenant | Choose a design for sheets and for each receipt printer (80 and 58 mm) |
 | Tenant | Choose another design for a single invoice |
 | Tenant | Start a report step by step, and run reports on its own data, on screen, as PDF or as an Excel file |
-| Tenant | Add its own fields to invoices, and issue an invoice so that its PDF never changes |
+| Tenant | Add its own fields to invoices from the designer, and issue an invoice so that its PDF never changes |
 
 **Designer.** Drag and drop, free placement in millimetres with rulers and snapping, several elements at once, copy and paste, a checker before publishing, undo and redo, autosave, zoom, PDF preview, Arabic and English, light and dark.
 
