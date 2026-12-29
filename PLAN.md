@@ -5,7 +5,7 @@ How to run it: see [README.md](README.md).
 
 ## Next work: display options
 
-Agreed on 27 December 2026, to start on 28 December 2026, before the merge. All items are done. Next is the merge.
+Agreed on 27 December 2026, to start on 28 December 2026, before the merge. All items are done. Next is "Later work" below, and the merge.
 
 **Goal, in the user's words: a complete design.** Everything visible on the page can be styled from the designer: colours, logo position, font and font size, tables, paper and margins. A sample invoice or report from the user, if they send one, is the test: the designer must be able to reproduce it.
 
@@ -67,6 +67,39 @@ Looked at the public trial of Stimulsoft's designer on 28 December 2026, for ide
 
 - [x] **Lines to fill in with a pen.** Done on 29 December 2026. New element `pen`: up to 12 labels ("Name", "Signature", "Date"), each with an empty line after it, for writing on the printed page. Up to four side by side on a sheet, always one below the other on a receipt.
 - [x] **Fields typed in for each invoice: taken off the screens.** The owner does not need them (29 December 2026). The page, the part in the Data tab and the pencil on the invoices page are gone. The server still has the tables and `/custom-fields`, so older designs that use such a field keep working. Remove them in the merge if nobody uses them.
+
+## Later work
+
+Suggested and accepted on 29 December 2026. **Not started: begin only when the owner says so.**
+
+### Group A: easier to use (first)
+
+- [ ] **Ask after publishing:** "Use this design for all invoices?" Publishing and using are two separate steps now, and the owner asked about this more than once. Only for the paper that the design fits.
+- [ ] **Delete drafts.** Now a design can only be archived. Only for a design that was never published and is not in use, after a confirmation.
+- [ ] **Duplicate one of my own designs.** Now only general designs can be copied. Locks must stay in the copy.
+- [ ] **Go back to an earlier version.** Published versions are kept, but no screen shows them. Going back makes a draft from the old version, so published versions still never change.
+- [ ] **Elements in groups:** basic, tables and charts, signature and codes, layout. Now 18 elements stand in one list.
+- [ ] **A small picture of each design** in "My designs", as in the gallery.
+- [ ] **A short tour the first time:** add, edit, publish, use. It can be skipped and opened again.
+
+### Group B: daily work
+
+- [ ] **Other documents besides the sales invoice** (the most important here): quotation, receipt and payment voucher, purchase order, credit note, account statement. Each needs an `IPrintableDocumentSource` on real tables, so it belongs in or after the merge. The owner still has to say which ones.
+- [ ] **Print several invoices at once** in one PDF.
+- [ ] **Send an invoice** by email or as a WhatsApp link. Needs a mail service, and links that expire and cannot be guessed.
+- [ ] **A different design for each branch.** Needs the branches of the main project.
+- [ ] **Reports by email on a schedule,** daily or monthly.
+
+### Before going live
+
+- [ ] **ZATCA.** The owner confirmed on 29 December 2026 that there is a link with ZATCA. The example has none: its QR code holds a plain summary (`invoice.summary`). In the merge:
+  - Find out in the main project's code what the link returns, and when.
+  - Give the designer the official QR value as an invoice field, and use it in the ready designs. The designer only prints it and never works it out.
+  - Issue the PDF only after the link has returned that value, because an issued file never changes.
+  - Check whether the printed file must have a special format (such as PDF/A-3 with the XML inside). Not built.
+- [ ] **Oracle,** a **real receipt printer,** and the other points in section 6.
+
+Recommended order: group A, then the merge, then group B on the real tables.
 
 ## 1. Decisions
 
@@ -150,11 +183,11 @@ Cleaned on 27 December 2026: the PDF browser's profiles, test databases, trial P
 
 ## 7. Not built
 
-An invoice as an Excel file, real Excel charts, barcodes in table rows, scheduled or emailed reports, drill-down from one report to another, joining two sources in one dataset, a different design per branch, ZATCA e-invoice format.
+An invoice as an Excel file, real Excel charts, barcodes in table rows, drill-down from one report to another, joining two sources in one dataset. What is planned stands under "Later work".
 
 ## 8. Open questions
 
 1. Where is the main project's source code?
-2. Do ZATCA rules apply? They affect the QR code and the PDF format.
+2. ZATCA applies (answered on 29 December 2026). Still open: what does the existing link return, and must the PDF have a special format?
 3. Which subjects should reports cover first?
 4. How many tenants and PDFs per day are expected?
