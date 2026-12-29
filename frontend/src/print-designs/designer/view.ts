@@ -8,6 +8,8 @@ type Prefs = {
   zoom: number | 'fit'
   /** The side panels. Without a choice for the blocks it depends on the screen. On a phone both lie over the page and start closed. */
   blocks?: boolean; props: boolean
+  /** The tour was finished or skipped, so it does not open by itself any more. */
+  toured?: boolean
 }
 const KEY = 'print-designs.view'
 

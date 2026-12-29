@@ -1,6 +1,6 @@
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Archive, ArchiveRestore, Check as CheckIcon, Pencil, Plus } from 'lucide-react'
+import { Archive, ArchiveRestore, Check as CheckIcon, Copy, Pencil, Plus, Trash2 } from 'lucide-react'
 import { useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { useNavigate, useParams } from 'react-router'
@@ -8,11 +8,10 @@ import { z } from 'zod'
 import { errorText, tenantApi, type DesignsApi, type DesignSummary, type DocumentType } from '../api'
 import { Designer } from '../designer/Designer'
 import { changePaper, emptyDesign, REPORT } from '../model'
-import { nameOf, t, uiLang, type Key } from '../strings'
+import { nameOf, t, when, type Key } from '../strings'
 import { Badge, Button, Card, ChoiceCard, IconButton, Input, Modal, PageHead, Row, Select, toast } from '../ui'
+import { DesignThumb } from './DesignThumb'
 import { ReportWizard } from './ReportWizard'
-
-const when = (iso: string) => new Intl.DateTimeFormat(uiLang() === 'ar' ? 'ar-u-nu-latn-ca-gregory' : 'en-GB', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(iso))
 
 export function DesignsPage({ api, base }: { api: DesignsApi; base: string }) {
   const navigate = useNavigate()
@@ -30,6 +29,13 @@ export function DesignsPage({ api, base }: { api: DesignsApi; base: string }) {
     mutationFn: (d: DesignSummary) => tenantApi.choose(d.documentType, 'TENANT', d.id),
     onSuccess: (c) => toast(t('chosenFor', { paper: t(`paper.${c.paper}`) })), onError: (e) => toast(errorText(e), true), onSettled: () => queries.invalidateQueries({ queryKey: ['choices'] }),
   })
+  const refresh = () => queries.invalidateQueries({ queryKey: ['designs'] })
+  const duplicate = useMutation({ mutationFn: (id: number) => api.duplicate(id), onError: (e) => toast(errorText(e), true), onSuccess: (d) => { void refresh(); navigate(`${base}/${d.id}`) } })
+  const [deleting, setDeleting] = useState<DesignSummary | null>(null)
+  const remove = useMutation({
+    mutationFn: (d: DesignSummary) => api.remove(d.id, d.revision),
+    onSuccess: () => toast(t('deleted')), onError: (e) => toast(errorText(e), true), onSettled: () => { setDeleting(null); void refresh() },
+  })
   const typeName = (code: string) => { const x = types.data?.find((y) => y.documentType === code); return x ? nameOf(x) : code }
 
   return (
@@ -45,6 +51,8 @@ export function DesignsPage({ api, base }: { api: DesignsApi; base: string }) {
             const used = choices.data?.some((c) => c.source === 'TENANT' && c.designId === d.id && c.paper === d.paper)
             return (
               <div key={d.id} className="flex flex-wrap items-center gap-3 px-5 py-3.5">
+                {/* The name beside it does the same for the keyboard. */}
+                <div className="cursor-pointer" onClick={() => navigate(`${base}/${d.id}`)}><DesignThumb api={api} design={d} sample={types.data?.find((x) => x.documentType === d.documentType)?.sample} /></div>
                 <button type="button" className="min-w-40 flex-1 text-start font-medium hover:text-brand" onClick={() => navigate(`${base}/${d.id}`)}>{nameOf(d)}<span className="mt-0.5 block text-xs font-normal text-muted">{typeName(d.documentType)} · {t('updated')} {when(d.updatedAt)}</span></button>
                 {used && <Badge tone="brand"><CheckIcon size={12} className="me-1" />{t('inUse')}</Badge>}
                 {d.paper && d.documentType !== REPORT && <Badge>{t(`paper.${d.paper}`)}</Badge>}
@@ -53,14 +61,21 @@ export function DesignsPage({ api, base }: { api: DesignsApi; base: string }) {
                 <div className="flex gap-1">
                   {tenant && d.documentType !== REPORT && d.status === 'PUBLISHED' && !used && <Button onClick={() => choose.mutate(d)}>{t('use')}</Button>}
                   {d.status !== 'ARCHIVED' && <IconButton label={`${t('edit')}: ${nameOf(d)}`} onClick={() => navigate(`${base}/${d.id}`)}><Pencil size={16} /></IconButton>}
+                  <IconButton label={`${t('duplicate')}: ${nameOf(d)}`} disabled={duplicate.isPending} onClick={() => duplicate.mutate(d.id)}><Copy size={16} /></IconButton>
                   {d.status === 'ARCHIVED'
                     ? <IconButton label={`${t('restore')}: ${nameOf(d)}`} onClick={() => act.mutate({ d, action: 'restore' })}><ArchiveRestore size={16} /></IconButton>
                     : <IconButton label={`${t('archive')}: ${nameOf(d)}`} onClick={() => act.mutate({ d, action: 'archive' })}><Archive size={16} /></IconButton>}
+                  {d.publishedVersion === 0 && <IconButton label={`${t('deleteDraft')}: ${nameOf(d)}`} onClick={() => setDeleting(d)}><Trash2 size={16} /></IconButton>}
                 </div>
               </div>
             )
           })}
         </Card>
+      )}
+      {deleting && (
+        <Modal title={t('deleteDraft')} onClose={() => setDeleting(null)} footer={<><Button onClick={() => setDeleting(null)}>{t('cancel')}</Button><Button look="danger" disabled={remove.isPending} onClick={() => remove.mutate(deleting)}><Trash2 size={14} />{t('deleteDraft')}</Button></>}>
+          <p className="mb-2 font-medium">{t('deleteAsk', { name: nameOf(deleting) })}</p><p className="text-sm text-muted">{t('deleteNote')}</p>
+        </Modal>
       )}
       {creating === 'design' && <NewDesign api={api} types={types.data!} onClose={() => setCreating(null)} onWizard={() => setCreating('report')} onCreated={(id) => navigate(`${base}/${id}`)} />}
       {creating === 'report' && <ReportWizard api={api} onClose={() => setCreating(null)} onCreated={(id) => navigate(`${base}/${id}`)} onPublished={tenant ? (id) => navigate(`/reports/TENANT/${id}`) : undefined} />}

@@ -1,14 +1,15 @@
 import { X } from 'lucide-react'
-import { useEffect, useId, useRef, useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes } from 'react'
+import { useEffect, useId, useRef, useState, type ButtonHTMLAttributes, type ComponentProps, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes } from 'react'
 import { create } from 'zustand'
 import type { Label } from './model'
 import { t } from './strings'
 
 const cx = (...c: (string | false | undefined)[]) => c.filter(Boolean).join(' ')
 
-export function Button({ look = 'plain', className, ...p }: ButtonHTMLAttributes<HTMLButtonElement> & { look?: 'main' | 'plain' | 'ghost' | 'dashed' }) {
+export function Button({ look = 'plain', className, ...p }: ComponentProps<'button'> & { look?: 'main' | 'danger' | 'plain' | 'ghost' | 'dashed' }) {
   const looks = {
     main: 'bg-brand text-white hover:bg-brand-dark',
+    danger: 'bg-red-700 text-white hover:bg-red-800',
     plain: 'border border-line bg-panel text-ink hover:bg-soft',
     ghost: 'text-muted hover:bg-soft hover:text-ink',
     dashed: 'border border-dashed border-line text-muted hover:border-brand hover:text-brand w-full',

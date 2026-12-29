@@ -8,6 +8,8 @@ import { backgroundBox, fitTurned } from './renderer/pageLook'
 import { inkOn, tableLook } from './renderer/tableLook'
 import { canPlace, closed, find, frozen, lockedData, take, withNewIds } from './designer/tree'
 import { createBlock } from './designer/create'
+import { useDesigner } from './designer/store'
+import { placeCard } from './designer/place'
 
 const run = (e: string, row = {}) => evaluate(parse(e), row)
 
@@ -236,5 +238,36 @@ describe('kinds of paper', () => {
     expect([on({}), on({ size: 'A5' }), on({ size: 'CUSTOM', widthMm: 80, heightMm: 120 })]).toEqual(['SHEET', 'SHEET', 'SHEET'])
     expect([on({ size: 'ROLL80' }), on({ size: 'CUSTOM', widthMm: 76 })]).toEqual(['ROLL80', 'ROLL80'])
     expect([on({ size: 'ROLL58' }), on({ size: 'CUSTOM', widthMm: 57 })]).toEqual(['ROLL58', 'ROLL58'])
+  })
+})
+
+describe('another content in the designer', () => {
+  it('is one step that undo takes back', () => {
+    const s = useDesigner.getState
+    s().load({ design: emptyDesign('SALES_INVOICE'), nameAr: 'a', nameEn: 'a' })
+    s().change((d) => { d.theme.fontSize = 12 })
+    s().select('x')
+    s().replace(emptyDesign('SALES_INVOICE'))
+    expect(s().design.theme.fontSize).not.toBe(12)
+    expect(s().selection).toEqual([])
+    s().undo()
+    expect(s().design.theme.fontSize).toBe(12)
+  })
+})
+
+describe('the card of the tour', () => {
+  const card = { width: 320, height: 200 }, wide = { width: 1280, height: 720 }, phone = { width: 375, height: 812 }
+  it('goes below a button at the top, and stays inside the window', () => {
+    expect(placeCard({ left: 10, top: 10, width: 60, height: 30 }, card, wide)).toEqual({ left: 12, top: 52 })
+  })
+  it('goes above a button at the bottom', () => {
+    expect(placeCard({ left: 330, top: 770, width: 36, height: 36 }, card, phone)).toEqual({ left: 43, top: 558 })
+  })
+  it('goes beside a panel, on the side that has room', () => {
+    expect(placeCard({ left: 0, top: 60, width: 256, height: 660 }, card, wide)).toEqual({ left: 268, top: 72 })
+    expect(placeCard({ left: 1000, top: 60, width: 280, height: 660 }, card, wide)).toEqual({ left: 668, top: 72 })
+  })
+  it('is still inside a window with no room around the thing', () => {
+    expect(placeCard({ left: 0, top: 0, width: 375, height: 812 }, card, phone)).toEqual({ left: 27.5, top: 600 })
   })
 })

@@ -1,11 +1,11 @@
 import { DndContext, DragOverlay, PointerSensor, pointerWithin, useDraggable, useSensor, useSensors, type CollisionDetection, type DragEndEvent } from '@dnd-kit/core'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import {
-  AreaChart, ArrowLeft, ArrowRight, Barcode, CircleCheck, Columns3, Eye, Gauge, Grid3x3, Image, LayoutGrid, List, Magnet, Minus, MoveVertical, PanelLeftClose, PanelRightClose, PenLine, QrCode, Redo2, Rocket, Ruler, Scan, Settings2, Shapes, Signature, SquareSplitVertical, Table2, TextCursorInput, TriangleAlert, Type, Undo2, X,
+  AreaChart, ArrowLeft, ArrowRight, Barcode, CircleCheck, CircleQuestionMark, Columns3, Eye, Gauge, Grid3x3, History, Image, LayoutGrid, List, Magnet, Minus, MoveVertical, PanelLeftClose, PanelRightClose, PenLine, QrCode, Redo2, Rocket, Ruler, Scan, Settings2, Shapes, Signature, SquareSplitVertical, Table2, TextCursorInput, TriangleAlert, Type, Undo2, X,
   type LucideIcon,
 } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { ApiError, errorText, tenantApi, type DesignsApi, type DesignSummary, type DocumentType } from '../api'
+import { ApiError, errorText, tenantApi, type Choice, type DesignsApi, type DesignSummary, type DocumentType } from '../api'
 import type { Data } from '../data'
 import { allFields, REPORT, SECTIONS, type Block, type BlockType, type Design, type Field, type ReportSource, pageSize } from '../model'
 import { nameOf, t, uiLang, type Key } from '../strings'
@@ -20,14 +20,18 @@ import { DataPanel, dataOnly } from './DataPanel'
 import { Outline } from './Outline'
 import { Properties } from './Properties'
 import { useDesigner } from './store'
+import { Tour } from './Tour'
+import { UseDialog, VersionsDialog } from './Versions'
 import { canPlace, closed, find, frozen, listOf, take, topmost } from './tree'
 import { useMedia, useView } from './view'
 
-const PALETTE: [BlockType, LucideIcon][] = [
-  ['text', Type], ['field', TextCursorInput], ['table', Table2], ['pivot', Grid3x3], ['chart', AreaChart], ['kpi', Gauge], ['totals', List], ['image', Image],
-  ['columns', Columns3], ['free', Scan], ['qr', QrCode], ['barcode', Barcode], ['signature', Signature], ['pen', PenLine], ['shape', Shapes], ['line', Minus], ['spacer', MoveVertical], ['pageBreak', SquareSplitVertical],
+const PALETTE: [Key, [BlockType, LucideIcon][]][] = [
+  ['group.basic', [['text', Type], ['field', TextCursorInput], ['image', Image], ['line', Minus]]],
+  ['group.data', [['table', Table2], ['totals', List], ['chart', AreaChart], ['pivot', Grid3x3], ['kpi', Gauge]]],
+  ['group.codes', [['signature', Signature], ['pen', PenLine], ['qr', QrCode], ['barcode', Barcode]]],
+  ['group.layout', [['columns', Columns3], ['free', Scan], ['shape', Shapes], ['spacer', MoveVertical], ['pageBreak', SquareSplitVertical]]],
 ]
-const ICONS = new Map(PALETTE)
+const ICONS = new Map(PALETTE.flatMap(([, blocks]) => blocks))
 
 /** The smallest target under the pointer wins, so a column inside a block beats the block. */
 const innermost: CollisionDetection = (args) => pointerWithin(args).sort((a, b) => {
@@ -57,7 +61,10 @@ function useAutosave(api: DesignsApi, start: DesignSummary) {
   const [error, setError] = useState<string>()
   const latest = useRef({ summary: start, sent: 0, running: undefined as Promise<boolean> | undefined })
 
-  /** Saves until nothing is left. Resolves to false when the server refused the design. */
+  /**
+   * Saves until nothing is left. Resolves to false when the server refused the design.
+   * `running` is cleared in `.finally`, which is never at once: with nothing to save, the function ends before `running` is set.
+   */
   const flush = useCallback((): Promise<boolean> => {
     const l = latest.current
     return l.running ??= (async () => {
@@ -74,8 +81,8 @@ function useAutosave(api: DesignsApi, start: DesignSummary) {
       } catch (e) {
         setState('failed'); setError(errorText(e))
         return false
-      } finally { l.running = undefined }
-    })()
+      }
+    })().finally(() => { l.running = undefined })
   }, [api])
 
   useEffect(() => {
@@ -91,6 +98,7 @@ function useAutosave(api: DesignsApi, start: DesignSummary) {
     return () => window.removeEventListener('beforeunload', warn)
   }, [])
 
+  /** Resolves to what is published now, or to nothing when it failed. */
   const publish = async () => {
     if (!(await flush())) return
     try {
@@ -98,6 +106,7 @@ function useAutosave(api: DesignsApi, start: DesignSummary) {
       l.summary = await api.act(l.summary.id, 'publish', l.summary.revision)
       setSummary(l.summary)
       toast(t('published', { n: l.summary.publishedVersion }))
+      return l.summary
     } catch (e) { toast(errorText(e), true) }
   }
   return { summary, state, error, flush, publish }
@@ -116,6 +125,7 @@ function Workspace({ api, initial, type, sources, onBack }: Props) {
   const open = phone ? { blocks: drawer === 'blocks', props: drawer === 'props' } : { blocks: view.blocks ?? wide, props: view.props }
   const show = (panel: 'blocks' | 'props', on: boolean) => { if (phone) setDrawer(on ? panel : null); else view.prefer({ [panel]: on }) }
   const [preview, setPreview] = useState(false)
+  const [touring, setTouring] = useState(!view.toured)
   const [documentId, setDocumentId] = useState<number>()
   const [dragging, setDragging] = useState<string | null>(null)
   const pointer = useRef({ x: 0, y: 0 })
@@ -133,7 +143,27 @@ function Workspace({ api, initial, type, sources, onBack }: Props) {
   latestFields.current = fields
 
   /** Publishing stops first at a list of what looks wrong, if there is anything. */
-  const publish = () => { if (check().length) setChecking('publish'); else void save.publish() }
+  const publish = () => { if (check().length) setChecking('publish'); else void publishNow() }
+  const [using, setUsing] = useState<{ design: DesignSummary; now?: Choice } | null>(null)
+  const [versions, setVersions] = useState(false)
+  /** Publishing alone changes no invoice, unless the design is in use already. So the next step is offered at once. */
+  const publishNow = async () => {
+    const done = await save.publish()
+    void queries.invalidateQueries({ queryKey: ['versions'] })
+    if (!done?.paper || report || api.surface !== 'tenant') return
+    const choices = await tenantApi.choices().catch(() => null)
+    const now = choices?.find((c) => c.documentType === done.documentType && c.paper === done.paper)
+    if (choices && !(now?.source === 'TENANT' && now.designId === done.id)) setUsing({ design: done, now })
+  }
+  const goBack = async (n: number, content: Design) => {
+    const dropped = n === save.summary.publishedVersion
+    s.replace(content)
+    setVersions(false)
+    if (!(await save.flush())) return
+    // The version may have a field that is hidden by now. It is allowed again as long as the design has it.
+    for (const key of ['types', 'sources']) void queries.invalidateQueries({ queryKey: [key, api.surface, initial.design.id] })
+    toast(t(dropped ? 'versionDropped' : 'versionDone', { n }))
+  }
 
   const leave = async () => {
     if (!(await save.flush()) && !window.confirm(`${t('notSaved')}: ${save.error ?? ''}`)) return
@@ -259,7 +289,7 @@ function Workspace({ api, initial, type, sources, onBack }: Props) {
       onDragStart={(e) => { const d = e.active.data.current as { type?: BlockType; field?: Field; blockId?: string }; setDragging(d.field ? (uiLang() === 'en' ? d.field.labelEn : d.field.labelAr) : t(`block.${d.type ?? find(s.design, d.blockId!)!.block.type}` as Key)) }}>
       <div className="flex h-dvh flex-col bg-page text-ink">
         <header className="flex flex-wrap items-center gap-2 border-b border-line bg-panel px-2 py-2 sm:px-3">
-          <IconButton label={t('back')} onClick={() => void leave()}><Back size={18} /></IconButton>
+          <IconButton label={t('back')} data-tour="use" onClick={() => void leave()}><Back size={18} /></IconButton>
           <Input className="max-w-44 max-md:w-0 max-md:min-w-24 max-md:flex-1" dir="rtl" aria-label={t('nameAr')} value={s.nameAr} onChange={(e) => s.rename({ nameAr: e.target.value, nameEn: s.nameEn })} />
           <Input className="max-w-44 max-md:w-0 max-md:min-w-24 max-md:flex-1" dir="ltr" aria-label={t('nameEn')} value={s.nameEn} onChange={(e) => s.rename({ nameAr: s.nameAr, nameEn: e.target.value })} />
           <span className="flex gap-2 max-md:hidden"><Badge tone="brand">{nameOf(type)}</Badge>{save.summary.publishedVersion > 0 && <Badge>{t('version', { n: save.summary.publishedVersion })}</Badge>}</span>
@@ -269,20 +299,21 @@ function Workspace({ api, initial, type, sources, onBack }: Props) {
           <div className="ms-auto flex items-center gap-1.5">
             <IconButton label={t('undo')} disabled={!s.past.length} onClick={s.undo}><Undo2 size={17} /></IconButton>
             <IconButton label={t('redo')} disabled={!s.future.length} onClick={s.redo}><Redo2 size={17} /></IconButton>
+            {save.summary.publishedVersion > 0 && <IconButton label={t('versions')} onClick={() => setVersions(true)}><History size={17} /></IconButton>}
             {!!documents.data?.length && (
               <Select className="w-40! max-md:w-24!" aria-label={t('data')} value={documentId ?? ''} onChange={(e) => setDocumentId(e.target.value ? Number(e.target.value) : undefined)}>
                 <option value="">{t('sampleData')}</option>{documents.data.map((d) => <option key={d.document.id} value={d.document.id}>{d.document.number}</option>)}
               </Select>
             )}
             <Button disabled={empty} onClick={() => setPreview(true)}><Eye size={15} /><span className="max-md:sr-only">{t('preview')}</span></Button>
-            <Button look="main" disabled={empty || (!save.summary.hasDraft && save.state === 'saved')} onClick={publish}><Rocket size={15} />{t('publish')}</Button>
+            <Button look="main" data-tour="publish" disabled={empty || (!save.summary.hasDraft && save.state === 'saved')} onClick={publish}><Rocket size={15} />{t('publish')}</Button>
           </div>
         </header>
         {!!truncated && <p className="bg-warn/15 px-4 py-1.5 text-xs text-warn">{t('truncated')}</p>}
         {live.isError && <p className="bg-bad/15 px-4 py-1.5 text-xs text-bad">{errorText(live.error)}</p>}
         <div className="relative flex min-h-0 flex-1 overflow-hidden">
           {phone && drawer && <div className="absolute inset-0 z-40 bg-black/50" onClick={() => setDrawer(null)} />}
-          <Panel side="start" name={t('blocks')} icon={LayoutGrid} phone={phone} open={open.blocks} onOpen={() => show('blocks', true)}>
+          <Panel side="start" tour="add" name={t('blocks')} icon={LayoutGrid} phone={phone} open={open.blocks} onOpen={() => show('blocks', true)}>
             <div className="flex items-center border-b border-line" role="tablist">
               {(['blocks', 'data', 'outline'] as const).map((x) => <button key={x} type="button" role="tab" aria-selected={tab === x} onClick={() => setTab(x)} className={`flex-1 border-b-2 py-2.5 text-sm font-medium ${tab === x ? 'border-brand text-brand' : 'border-transparent text-muted'}`}>{t(x === 'data' ? 'dataTab' : x)}</button>)}
               <CloseButton side="start" name={t('blocks')} phone={phone} onClose={() => show('blocks', false)} />
@@ -291,16 +322,21 @@ function Workspace({ api, initial, type, sources, onBack }: Props) {
               {tab === 'blocks' ? (
                 <div className="p-4">
                   <p className="mb-3 text-xs text-muted">{t(phone ? 'addHintTouch' : 'addHint')}</p>
-                  <div className="grid grid-cols-2 gap-2">{PALETTE.map(([type, Icon]) => <PaletteItem key={type} type={type} icon={Icon} still={phone} onAdd={() => { addAfterSelection(createBlock(type, fields)); setDrawer(null) }} />)}</div>
+                  {PALETTE.map(([group, blocks]) => (
+                    <section key={group} aria-label={t(group)} className="mb-4">
+                      <h3 className="mb-2 text-xs font-semibold text-muted">{t(group)}</h3>
+                      <div className="grid grid-cols-2 gap-2">{blocks.map(([type, Icon]) => <PaletteItem key={type} type={type} icon={Icon} still={phone} onAdd={() => { addAfterSelection(createBlock(type, fields)); setDrawer(null) }} />)}</div>
+                    </section>
+                  ))}
                 </div>
               ) : tab === 'outline' ? <Outline fields={fields} icons={ICONS} issues={issues} /> : <DataPanel api={api} designId={initial.design.id} fields={fields} sources={sources} onAdd={(f) => { addAfterSelection(make(f)); setDrawer(null) }} />}
             </div>
           </Panel>
           <main className="isolate flex min-w-0 flex-1 flex-col">
             <div className="min-h-0 flex-1"><Canvas data={data} zoom={view.zoom} /></div>
-            <StatusBar panels={phone ? setDrawer : undefined} issues={issues.length} onIssues={() => { check(); setChecking('look') }} />
+            <StatusBar panels={phone ? setDrawer : undefined} issues={issues.length} onIssues={() => { check(); setChecking('look') }} onTour={() => { setTab('blocks'); setTouring(true) }} />
           </main>
-          <Panel side="end" name={t('properties')} icon={Settings2} phone={phone} open={open.props} onOpen={() => show('props', true)}>
+          <Panel side="end" tour="edit" name={t('properties')} icon={Settings2} phone={phone} open={open.props} onOpen={() => show('props', true)}>
             <div className="flex items-center gap-2 border-b border-line py-1.5 ps-4 text-sm font-medium"><Settings2 size={15} /><span className="flex-1">{t('properties')}</span><CloseButton side="end" name={t('properties')} phone={phone} onClose={() => show('props', false)} /></div>
             <div className="min-h-0 flex-1 overflow-y-auto">
               <ActionBar fields={fields} />
@@ -310,7 +346,10 @@ function Workspace({ api, initial, type, sources, onBack }: Props) {
         </div>
       </div>
       <DragOverlay dropAnimation={null}>{dragging && <div className="w-fit rounded-lg bg-brand px-3 py-1.5 text-sm font-medium text-white shadow-lg">{dragging}</div>}</DragOverlay>
-      {checking && <IssuesDialog issues={issues} fields={fields} onClose={() => setChecking(null)} onPublish={checking === 'publish' ? () => { setChecking(null); void save.publish() } : undefined} />}
+      {checking && <IssuesDialog issues={issues} fields={fields} onClose={() => setChecking(null)} onPublish={checking === 'publish' ? () => { setChecking(null); void publishNow() } : undefined} />}
+      {touring && <Tour kind={api.surface === 'platform' ? 'general' : report ? 'report' : 'invoice'} phone={phone} onClose={() => { setTouring(false); view.prefer({ toured: true }) }} />}
+      {using && <UseDialog {...using} onClose={() => setUsing(null)} />}
+      {versions && <VersionsDialog api={api} design={save.summary} data={data} open={s.design} onClose={() => setVersions(false)} onBack={(n, content) => void goBack(n, content)} />}
       {preview && (
         <PdfModal name={uiLang() === 'en' ? s.nameEn : s.nameAr} onClose={() => setPreview(false)} onError={(e) => { setPreview(false); toast(errorText(e instanceof ApiError ? e : null), true) }}
           load={() => api.preview({ documentType: type.documentType, content: s.design, documentId, designId: initial.design.id })} />
@@ -320,12 +359,12 @@ function Workspace({ api, initial, type, sources, onBack }: Props) {
 }
 
 /** A panel beside the page. Closed, it leaves a narrow strip to open it again. On a phone it lies over the page. */
-function Panel({ side, name, icon: Icon, phone, open, onOpen, children }: { side: 'start' | 'end'; name: string; icon: LucideIcon; phone: boolean; open: boolean; onOpen: () => void; children: ReactNode }) {
+function Panel({ side, tour, name, icon: Icon, phone, open, onOpen, children }: { side: 'start' | 'end'; tour: string; name: string; icon: LucideIcon; phone: boolean; open: boolean; onOpen: () => void; children: ReactNode }) {
   const line = side === 'start' ? 'border-e' : 'border-s'
-  if (open) return <aside aria-label={name} className={`flex flex-col border-line bg-panel ${line} ${phone ? `absolute inset-y-0 z-50 w-[min(20rem,88vw)] shadow-2xl ${side === 'start' ? 'start-0' : 'end-0'}` : `shrink-0 ${side === 'start' ? 'w-64' : 'w-72'}`}`}>{children}</aside>
+  if (open) return <aside data-tour={tour} aria-label={name} className={`flex flex-col border-line bg-panel ${line} ${phone ? `absolute inset-y-0 z-50 w-[min(20rem,88vw)] shadow-2xl ${side === 'start' ? 'start-0' : 'end-0'}` : `shrink-0 ${side === 'start' ? 'w-64' : 'w-72'}`}`}>{children}</aside>
   if (phone) return null
   return (
-    <button type="button" title={t('openPanel', { name })} aria-label={t('openPanel', { name })} aria-expanded={false} onClick={onOpen} className={`flex w-9 shrink-0 flex-col items-center gap-3 border-line bg-panel py-3 text-xs text-muted hover:text-brand ${line}`}>
+    <button type="button" data-tour={tour} title={t('openPanel', { name })} aria-label={t('openPanel', { name })} aria-expanded={false} onClick={onOpen} className={`flex w-9 shrink-0 flex-col items-center gap-3 border-line bg-panel py-3 text-xs text-muted hover:text-brand ${line}`}>
       <Icon size={17} /><span className="[writing-mode:vertical-rl]">{name}</span>
     </button>
   )
@@ -338,19 +377,20 @@ function CloseButton({ side, name, phone, onClose }: { side: 'start' | 'end'; na
 }
 
 /** Under the page: help for placing things, what the checker found, and the zoom. On a phone also the way to the panels. */
-function StatusBar({ panels, issues, onIssues }: { panels?: (p: 'blocks' | 'props') => void; issues: number; onIssues: () => void }) {
+function StatusBar({ panels, issues, onIssues, onTour }: { panels?: (p: 'blocks' | 'props') => void; issues: number; onIssues: () => void; onTour: () => void }) {
   const view = useView()
   const toggle = (k: 'rulers' | 'grid' | 'guides', Icon: LucideIcon) => (
     <IconButton label={t(`view.${k}`)} aria-pressed={view[k]} className={view[k] ? 'bg-brand/15 text-brand!' : undefined} onClick={() => view.prefer({ [k]: !view[k] })}><Icon size={16} /></IconButton>
   )
   return (
     <div className="flex items-center gap-1 border-t border-line bg-panel px-2 py-1 sm:px-3">
-      {panels && <><IconButton label={t('openPanel', { name: t('blocks') })} className="size-9!" onClick={() => panels('blocks')}><LayoutGrid size={19} /></IconButton><IconButton label={t('openPanel', { name: t('properties') })} className="size-9! me-1" onClick={() => panels('props')}><Settings2 size={19} /></IconButton></>}
+      {panels && <><IconButton data-tour="add" label={t('openPanel', { name: t('blocks') })} className="size-9!" onClick={() => panels('blocks')}><LayoutGrid size={19} /></IconButton><IconButton data-tour="edit" label={t('openPanel', { name: t('properties') })} className="size-9! me-1" onClick={() => panels('props')}><Settings2 size={19} /></IconButton></>}
       {toggle('rulers', Ruler)}{toggle('guides', Magnet)}{toggle('grid', Grid3x3)}
       <button type="button" onClick={onIssues} aria-label={issues ? t('issuesFound', { n: issues }) : t('noIssuesShort')} className={`inline-flex sm:ms-3 items-center gap-1.5 rounded-md px-2 py-1 text-xs font-medium hover:bg-soft ${issues ? 'text-warn' : 'text-good'}`}>
         {issues ? <TriangleAlert size={14} /> : <CircleCheck size={14} />}<span className="max-sm:hidden">{issues ? t('issuesFound', { n: issues }) : t('noIssuesShort')}</span>{!!issues && <span className="sm:hidden">{issues}</span>}
       </button>
-      <Select className="ms-auto w-24!" aria-label={t('zoom')} value={view.zoom} onChange={(e) => view.prefer({ zoom: e.target.value === 'fit' ? 'fit' : Number(e.target.value) })}><option value="fit">{t('zoomFit')}</option>{[0.5, 0.75, 0.9, 1, 1.25, 1.5].map((z) => <option key={z} value={z}>{Math.round(z * 100)}%</option>)}</Select>
+      <IconButton label={t('tour')} className="ms-auto" onClick={onTour}><CircleQuestionMark size={17} /></IconButton>
+      <Select className="w-24!" aria-label={t('zoom')} value={view.zoom} onChange={(e) => view.prefer({ zoom: e.target.value === 'fit' ? 'fit' : Number(e.target.value) })}><option value="fit">{t('zoomFit')}</option>{[0.5, 0.75, 0.9, 1, 1.25, 1.5].map((z) => <option key={z} value={z}>{Math.round(z * 100)}%</option>)}</Select>
     </div>
   )
 }

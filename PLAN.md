@@ -70,17 +70,19 @@ Looked at the public trial of Stimulsoft's designer on 28 December 2026, for ide
 
 ## Later work
 
-Suggested and accepted on 29 December 2026. **Not started: begin only when the owner says so.**
+Suggested and accepted on 29 December 2026. **Begin each part only when the owner says so.**
 
 ### Group A: easier to use (first)
 
-- [ ] **Ask after publishing:** "Use this design for all invoices?" Publishing and using are two separate steps now, and the owner asked about this more than once. Only for the paper that the design fits.
-- [ ] **Delete drafts.** Now a design can only be archived. Only for a design that was never published and is not in use, after a confirmation.
-- [ ] **Duplicate one of my own designs.** Now only general designs can be copied. Locks must stay in the copy.
-- [ ] **Go back to an earlier version.** Published versions are kept, but no screen shows them. Going back makes a draft from the old version, so published versions still never change.
-- [ ] **Elements in groups:** basic, tables and charts, signature and codes, layout. Now 18 elements stand in one list.
-- [ ] **A small picture of each design** in "My designs", as in the gallery.
-- [ ] **A short tour the first time:** add, edit, publish, use. It can be skipped and opened again.
+All seven are done (2026-12-29). Notes: going back uses the normal save, so undo works and locks are checked; a design saved back to its published content has no draft any more; a tenant may go back to a version with a field that was hidden later. Fixed on the way: after publishing with nothing left to save, the designer stopped saving later changes.
+
+- [x] **Ask after publishing:** "Use this design for all invoices?" Publishing and using are two separate steps now, and the owner asked about this more than once. Only for the paper that the design fits.
+- [x] **Delete drafts.** Now a design can only be archived. Only for a design that was never published and is not in use, after a confirmation.
+- [x] **Duplicate one of my own designs.** Now only general designs can be copied. Locks must stay in the copy.
+- [x] **Go back to an earlier version.** Published versions are kept, but no screen shows them. Going back makes a draft from the old version, so published versions still never change.
+- [x] **Elements in groups:** basic, tables and charts, signature and codes, layout. Now 18 elements stand in one list.
+- [x] **A small picture of each design** in "My designs", as in the gallery. Done 2026-12-29: `DesignThumb.tsx` draws the real design, unpublished changes included, once it comes into view; also in the admin list.
+- [x] **A short tour the first time:** add, edit, publish, use. It can be skipped and opened again. Done 2026-12-29: `Tour.tsx`, four steps in the designer. The question mark under the page opens it again. That it was seen is kept in the browser, not in the account, so another device shows it once more.
 
 ### Group B: daily work
 
@@ -92,14 +94,34 @@ Suggested and accepted on 29 December 2026. **Not started: begin only when the o
 
 ### Before going live
 
-- [ ] **ZATCA.** The owner confirmed on 29 December 2026 that there is a link with ZATCA. The example has none: its QR code holds a plain summary (`invoice.summary`). In the merge:
-  - Find out in the main project's code what the link returns, and when.
-  - Give the designer the official QR value as an invoice field, and use it in the ready designs. The designer only prints it and never works it out.
-  - Issue the PDF only after the link has returned that value, because an issued file never changes.
-  - Check whether the printed file must have a special format (such as PDF/A-3 with the XML inside). Not built.
+- [ ] **ZATCA link: see group C.** Until it works, no invoice from this system should be treated as a ZATCA e-invoice.
 - [ ] **Oracle,** a **real receipt printer,** and the other points in section 6.
 
-Recommended order: group A, then the merge, then group B on the real tables.
+### Group C: link with ZATCA (Fatoora), a project of its own
+
+The owner confirmed on 29 December 2026 that the link is **required and not built yet**. It belongs in the main project, next to the real invoices, not in the designer. The example's QR code holds a plain summary (`invoice.summary`), not the official code.
+
+**Date to confirm first.** Search results of 29 December 2026 say that wave 25 covers businesses with taxable turnover above SAR 187,500 in 2022, 2023, 2024 or 2025, to be linked by **1 February 2027**. Larger ones had earlier dates: wave 24, above SAR 375,000, by 30 June 2026. The pages themselves could not be opened from here, so the owner or their tax adviser must confirm the wave of each tenant with ZATCA.
+
+What the link needs, from search summaries of ZATCA's 2022 and 2023 guidelines. Read the current versions before building:
+
+- [ ] Connect each tenant: a one-time code from the Fatoora portal gives a certificate (CSID). Keep its private key encrypted, per tenant.
+- [ ] Make every invoice and note as UBL XML, signed, numbered and chained to the one before it.
+- [ ] Tax invoice to a business: ZATCA must **clear** it before the customer gets it. Simplified invoice to a consumer: **report** it within 24 hours.
+- [ ] Official QR code (nine values, TLV in Base64). For a cleared invoice, use the one that ZATCA returns.
+- [ ] Credit and debit notes as well.
+- [ ] A queue with retries, a status for each invoice, and a screen for refused ones.
+- [ ] Test on ZATCA's sandbox and simulation before the real portal.
+
+What changes in the designer:
+
+- [ ] A field for the official QR value. The designer only prints it.
+- [ ] "Issue" waits for the clearance of a tax invoice, because an issued file never changes.
+- [ ] PDF/A-3 with the XML inside, if invoices are to be sent as PDF. Not built, and Chrome does not make it by itself.
+
+**To decide:** build the link, or use an approved provider's API. A provider is quicker when the date is close.
+
+Recommended order: confirm the ZATCA date first. If it is close, group C goes before everything else. Otherwise group A, then the merge, then groups B and C on the real tables.
 
 ## 1. Decisions
 
@@ -188,6 +210,6 @@ An invoice as an Excel file, real Excel charts, barcodes in table rows, drill-do
 ## 8. Open questions
 
 1. Where is the main project's source code?
-2. ZATCA applies (answered on 29 December 2026). Still open: what does the existing link return, and must the PDF have a special format?
+2. ZATCA applies and the link is not built (answered on 29 December 2026). Still open: which wave and date apply to each tenant, and build the link or use a provider? See group C.
 3. Which subjects should reports cover first?
 4. How many tenants and PDFs per day are expected?

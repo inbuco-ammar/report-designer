@@ -23,7 +23,7 @@ export class ApiError extends Error {
   constructor(readonly status: number, readonly code: string, readonly details: string[]) { super(code) }
 }
 
-const KNOWN = ['VALIDATION_FAILED', 'CONCURRENCY_CONFLICT', 'DESIGN_IN_USE', 'DESIGN_NOT_PUBLISHED', 'NOTHING_TO_PUBLISH', 'CODE_IN_USE', 'FIELD_IN_USE', 'ALREADY_ISSUED', 'NO_DESIGN', 'ELEMENT_LOCKED']
+const KNOWN = ['VALIDATION_FAILED', 'CONCURRENCY_CONFLICT', 'DESIGN_IN_USE', 'DESIGN_NOT_PUBLISHED', 'NOTHING_TO_PUBLISH', 'CODE_IN_USE', 'FIELD_IN_USE', 'ALREADY_ISSUED', 'NO_DESIGN', 'ELEMENT_LOCKED', 'DESIGN_PUBLISHED']
 export function errorText(e: unknown): string {
   if (!(e instanceof ApiError) || !KNOWN.includes(e.code)) return t('error.other')
   const text = t(`error.${e.code}` as Key)
@@ -55,6 +55,10 @@ export function designsApi(surface: Surface) {
     create: (b: { documentType: string; nameAr: string; nameEn: string; content: Design }) => json<DesignSummary>(`${base}/designs`, 'POST', b),
     save: (id: number, b: { nameAr: string; nameEn: string; content: Design; revision: number }) => json<DesignSummary>(`${base}/designs/${id}`, 'PUT', b),
     act: (id: number, action: 'publish' | 'archive' | 'restore', revision: number) => json<DesignSummary>(`${base}/designs/${id}/${action}`, 'POST', { revision }),
+    duplicate: (id: number) => json<DesignSummary>(`${base}/designs/${id}/copy`, 'POST', {}),
+    remove: (id: number, revision: number) => json<void>(`${base}/designs/${id}?revision=${revision}`, 'DELETE'),
+    versions: (id: number) => json<{ version: number; publishedAt: string }[]>(`${base}/designs/${id}/versions`),
+    version: (id: number, version: number) => json<Design>(`${base}/designs/${id}/versions/${version}`),
     preview: (b: { documentType: string; content: Design; documentId?: number; params?: ParamValues; designId?: number }) => blob(`${base}/preview`, 'POST', b),
     reportData: (content: Design, params?: ParamValues, designId?: number) => json<Data>(`${base}/report-data`, 'POST', { documentType: 'REPORT', content, params, designId }),
   }

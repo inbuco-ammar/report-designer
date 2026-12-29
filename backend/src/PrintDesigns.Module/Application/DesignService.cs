@@ -14,6 +14,7 @@ public sealed record DesignDetail(DesignSummary Design, JsonNode Content);
 public sealed record CreateDesign(string DocumentType, string NameAr, string NameEn, JsonObject Content);
 public sealed record SaveDraft(string NameAr, string NameEn, JsonObject Content, int Revision);
 public sealed record ChangeDesign(int Revision);
+public sealed record DesignVersion(int Version, DateTime PublishedAt);
 
 /// <summary>Draft, publish and archive. The same rules apply to general designs and to a tenant's own.</summary>
 public sealed class DesignService(DesignDbContext db, TimeProvider clock)
@@ -50,7 +51,10 @@ public sealed class DesignService(DesignDbContext db, TimeProvider clock)
     {
         var design = await FindAsync(id, ct, input.Revision);
         if (design.Status == DesignStatus.Archived) throw PrintDesignException.Conflict("DESIGN_ARCHIVED");
-        design.DraftJson = Checked(input.NameAr, input.NameEn, input.Content, design.DocumentType, scope);
+        var json = Checked(input.NameAr, input.NameEn, input.Content, design.DocumentType, scope);
+        // Back at what is published, by undo or by going back to that version: nothing is left to publish.
+        var same = design.PublishedVersion > 0 && JsonNode.DeepEquals(input.Content, JsonNode.Parse(await VersionJsonAsync(id, design.PublishedVersion, ct)));
+        design.DraftJson = same ? null : json;
         design.NameAr = input.NameAr.Trim();
         design.NameEn = input.NameEn.Trim();
         return await SaveAsync(design, ct);
@@ -82,6 +86,35 @@ public sealed class DesignService(DesignDbContext db, TimeProvider clock)
         var design = await FindAsync(id, ct, revision);
         design.Status = archived ? DesignStatus.Archived : design.PublishedVersion > 0 ? DesignStatus.Published : DesignStatus.Draft;
         return await SaveAsync(design, ct);
+    }
+
+    /// <summary>A new draft with what the editor of this design would see. It stays a copy of the same general design, so its locks stay too.</summary>
+    public async Task<DesignSummary> DuplicateAsync(long id, DesignScope scope, CancellationToken ct)
+    {
+        var from = await FindAsync(id, ct);
+        var content = (await GetAsync(id, ct)).Content.AsObject();
+        return await CreateAsync(new(from.DocumentType, CopyName(from.NameAr, "نسخة من "), CopyName(from.NameEn, "Copy of "), content),
+            scope, ct, from.CopiedFromGlobalId, from.CopiedFromGlobalVersion);
+    }
+
+    public static string CopyName(string name, string prefix) => prefix + (name.Length > 130 ? name[..130] : name);
+
+    /// <summary>Only a design that was never published: no document can depend on it.</summary>
+    public async Task DeleteDraftAsync(long id, int revision, CancellationToken ct)
+    {
+        var design = await FindAsync(id, ct, revision);
+        if (design.PublishedVersion > 0) throw PrintDesignException.Conflict("DESIGN_PUBLISHED");
+        db.Designs.Remove(design);
+        try { await db.SaveChangesAsync(ct); }
+        catch (DbUpdateConcurrencyException) { throw PrintDesignException.Conflict(); }
+    }
+
+    /// <summary>The published versions, newest first.</summary>
+    public async Task<IReadOnlyList<DesignVersion>> VersionsAsync(long id, CancellationToken ct)
+    {
+        await FindAsync(id, ct);
+        return (await db.Versions.AsNoTracking().Where(v => v.DesignId == id).OrderByDescending(v => v.Version).Select(v => new { v.Version, v.PublishedAt }).ToListAsync(ct))
+            .Select(v => new DesignVersion(v.Version, DateTime.SpecifyKind(v.PublishedAt, DateTimeKind.Utc))).ToList();
     }
 
     public async Task<string> VersionJsonAsync(long id, int version, CancellationToken ct) =>

@@ -45,6 +45,11 @@ public sealed partial class TenantDocumentService(
     public async Task<DesignScope> ScopeAsync(string documentType, CancellationToken ct, long? designId = null) =>
         await ScopeAsync(documentType, await KnownAsync(documentType, designId, ct), ct);
 
+    /// <summary>For saving. The design may also go back to any of its published versions, hidden fields included.</summary>
+    public async Task<DesignScope> SaveScopeAsync(string documentType, long designId, CancellationToken ct) =>
+        await ScopeAsync(documentType, [.. await KnownAsync(documentType, designId, ct),
+            .. await db.Versions.AsNoTracking().Where(v => v.DesignId == designId).Select(v => v.ContentJson).ToListAsync(ct)], ct);
+
     /// <param name="known">Earlier contents of the design.</param>
     public async Task<DesignScope> ScopeAsync(string documentType, IReadOnlyList<string> known, CancellationToken ct)
     {

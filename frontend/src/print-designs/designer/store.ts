@@ -18,6 +18,8 @@ type State = Snapshot & {
   selectAll: (ids: string[]) => void
   /** Changes with the same key in quick succession, such as typing, undo as one step. */
   change: (fn: (d: Design) => void, key?: string) => void
+  /** Another content altogether, such as an earlier version. One step back undoes it. */
+  replace: (design: Design) => void
   rename: (names: { nameAr: string; nameEn: string }) => void
   undo: () => void
   redo: () => void
@@ -42,6 +44,7 @@ export const useDesigner = create<State>((set) => {
     select: (id, add) => set((s) => picked(!id ? [] : !add ? [id] : s.selection.includes(id) ? s.selection.filter((x) => x !== id) : [...s.selection, id])),
     selectAll: (ids) => set(picked(ids)),
     change: (fn, key) => set((s) => { const design = structuredClone(s.design); fn(design); return { ...remember(s, key), design } }),
+    replace: (design) => set((s) => ({ ...remember(s), ...picked([]), design })),
     rename: (names) => set((s) => ({ ...remember(s, 'name'), ...names })),
     undo: () => set((s) => { lastKey = undefined; const p = s.past.at(-1); return p ? { ...p, past: s.past.slice(0, -1), future: [shot(s), ...s.future], edits: s.edits + 1 } : s }),
     redo: () => set((s) => { lastKey = undefined; const [n, ...future] = s.future; return n ? { ...n, future, past: [...s.past, shot(s)], edits: s.edits + 1 } : s }),

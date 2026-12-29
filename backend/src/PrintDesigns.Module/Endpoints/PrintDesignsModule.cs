@@ -72,6 +72,19 @@ public static class PrintDesignsModule
 
         g.MapGet("/designs", (PlatformDesignsDbContext db, TimeProvider t, CancellationToken ct) => new DesignService(db, t).ListAsync(ct));
         g.MapGet("/designs/{id:long}", (long id, PlatformDesignsDbContext db, TimeProvider t, CancellationToken ct) => new DesignService(db, t).GetAsync(id, ct));
+        g.MapGet("/designs/{id:long}/versions", (long id, PlatformDesignsDbContext db, TimeProvider t, CancellationToken ct) => new DesignService(db, t).VersionsAsync(id, ct));
+        g.MapGet("/designs/{id:long}/versions/{version:int}", async (long id, int version, PlatformDesignsDbContext db, TimeProvider t, CancellationToken ct) =>
+            JsonNode.Parse(await new DesignService(db, t).VersionJsonAsync(id, version, ct))!);
+        g.MapDelete("/designs/{id:long}", async (long id, int revision, PlatformDesignsDbContext db, TimeProvider t, CancellationToken ct) =>
+        {
+            await new DesignService(db, t).DeleteDraftAsync(id, revision, ct);
+            return Results.NoContent();
+        });
+        g.MapPost("/designs/{id:long}/copy", async (long id, PlatformDesignsDbContext db, DocumentCatalog c, TimeProvider t, CancellationToken ct) =>
+        {
+            var service = new DesignService(db, t);
+            return await service.DuplicateAsync(id, c.Scope((await service.GetAsync(id, ct)).Design.DocumentType), ct);
+        });
         g.MapPost("/designs", (CreateDesign input, PlatformDesignsDbContext db, DocumentCatalog c, TimeProvider t, CancellationToken ct) =>
             new DesignService(db, t).CreateAsync(input, c.Scope(input.DocumentType), ct));
         g.MapPut("/designs/{id:long}", async (long id, SaveDraft input, PlatformDesignsDbContext db, DocumentCatalog c, TimeProvider t, CancellationToken ct) =>
@@ -135,7 +148,7 @@ public static class PrintDesignsModule
         g.MapPost("/gallery/{id:long}/copy", async (long id, TenantDocumentService s, TenantDesignsDbContext db, TimeProvider t, CancellationToken ct) =>
         {
             var item = (await s.GalleryAsync(ct)).FirstOrDefault(x => x.Id == id) ?? throw PrintDesignException.NotFound();
-            var input = new CreateDesign(item.DocumentType, Copy(item.NameAr, "نسخة من "), Copy(item.NameEn, "Copy of "), item.Content.AsObject());
+            var input = new CreateDesign(item.DocumentType, DesignService.CopyName(item.NameAr, "نسخة من "), DesignService.CopyName(item.NameEn, "Copy of "), item.Content.AsObject());
             return await new DesignService(db, t).CreateAsync(input, await s.ScopeAsync(item.DocumentType, [item.Content.ToJsonString()], ct), ct, item.Id, item.Version);
         });
 
@@ -155,6 +168,19 @@ public static class PrintDesignsModule
 
         g.MapGet("/designs", (TenantDesignsDbContext db, TimeProvider t, CancellationToken ct) => new DesignService(db, t).ListAsync(ct));
         g.MapGet("/designs/{id:long}", (long id, TenantDesignsDbContext db, TimeProvider t, CancellationToken ct) => new DesignService(db, t).GetAsync(id, ct));
+        g.MapGet("/designs/{id:long}/versions", (long id, TenantDesignsDbContext db, TimeProvider t, CancellationToken ct) => new DesignService(db, t).VersionsAsync(id, ct));
+        g.MapGet("/designs/{id:long}/versions/{version:int}", async (long id, int version, TenantDesignsDbContext db, TimeProvider t, CancellationToken ct) =>
+            JsonNode.Parse(await new DesignService(db, t).VersionJsonAsync(id, version, ct))!);
+        g.MapDelete("/designs/{id:long}", async (long id, int revision, TenantDesignsDbContext db, TimeProvider t, CancellationToken ct) =>
+        {
+            await new DesignService(db, t).DeleteDraftAsync(id, revision, ct);
+            return Results.NoContent();
+        });
+        g.MapPost("/designs/{id:long}/copy", async (long id, TenantDesignsDbContext db, TenantDocumentService s, TimeProvider t, CancellationToken ct) =>
+        {
+            var service = new DesignService(db, t);
+            return await service.DuplicateAsync(id, await s.ScopeAsync((await service.GetAsync(id, ct)).Design.DocumentType, ct, id), ct);
+        });
         g.MapPost("/designs", async (CreateDesign input, TenantDesignsDbContext db, TenantDocumentService s, TimeProvider t, CancellationToken ct) =>
             await new DesignService(db, t).CreateAsync(input, await s.ScopeAsync(input.DocumentType, ct), ct));
         g.MapPut("/designs/{id:long}", async (long id, SaveDraft input, TenantDesignsDbContext db, TenantDocumentService s, TimeProvider t, CancellationToken ct) =>
@@ -162,7 +188,7 @@ public static class PrintDesignsModule
             var service = new DesignService(db, t);
             var type = (await service.GetAsync(id, ct)).Design.DocumentType;
             await s.EnsureLocksAsync(id, input.Content, ct);
-            return await service.SaveDraftAsync(id, input, await s.ScopeAsync(type, ct, id), ct);
+            return await service.SaveDraftAsync(id, input, await s.SaveScopeAsync(type, id, ct), ct);
         });
         g.MapPost("/designs/{id:long}/publish", async (long id, ChangeDesign input, TenantDesignsDbContext db, TenantDocumentService s, TimeProvider t, CancellationToken ct) =>
         {
@@ -223,8 +249,6 @@ public static class PrintDesignsModule
         g.MapGet("/documents/{documentType}/{id:long}/pdf", async (string documentType, long id, string? paper, TenantDocumentService s, CancellationToken ct) =>
             Results.File(await s.PdfAsync(documentType, id, paper, ct), "application/pdf"));
     }
-
-    private static string Copy(string name, string prefix) => prefix + (name.Length > 130 ? name[..130] : name);
 
     private static DocumentTypeView ReportType(JsonObject sample, IReadOnlyList<FieldDefinition>? fields = null) =>
         new(ReportDefinition.DocumentType, "تقرير", "Report", fields ?? DocumentCatalog.BrandFields, sample);

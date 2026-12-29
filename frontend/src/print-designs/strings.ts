@@ -34,6 +34,7 @@ const S = {
   'error.ALREADY_ISSUED': ['صدر هذا المستند ولا يمكن تغييره.', 'This document is issued and cannot change.'],
   'error.NO_DESIGN': ['لا يوجد تصميم منشور لهذا النوع.', 'There is no published design for this type.'],
   'error.ELEMENT_LOCKED': ['في التصميم جزء قفله مدير المنصة ولا يمكن تغييره. تراجع عن آخر تعديل.', 'The platform admin locked a part of this design, so it cannot change. Undo your last change.'],
+  'error.DESIGN_PUBLISHED': ['نُشر هذا التصميم من قبل، لذلك لا يُحذف. يمكنك أرشفته.', 'This design was published before, so it cannot be deleted. You can archive it.'],
   'error.other': ['تعذر إتمام العملية. حاول مرة أخرى.', 'That did not work. Try again.'],
   // Designs list
   designs: ['التصاميم', 'Designs'], myDesigns: ['تصاميمي', 'My designs'], generalDesigns: ['التصاميم العامة', 'General designs'],
@@ -45,6 +46,26 @@ const S = {
   archive: ['أرشفة', 'Archive'], restore: ['استعادة', 'Restore'], use: ['استخدام', 'Use'], inUse: ['مستخدم الآن', 'In use'], updated: ['آخر تعديل', 'Updated'],
   // Gallery
   gallery: ['معرض التصاميم', 'Design gallery'], galleryHint: ['اختر تصميماً جاهزاً بهويتك، أو انسخه وعدّله، أو أنشئ تصميمك من الصفر.', 'Use a ready design with your branding, copy and change it, or start from blank.'],
+  thumbEmpty: ['فارغ', 'Empty'], duplicate: ['نسخ', 'Duplicate'], deleteDraft: ['حذف المسودة', 'Delete draft'], deleteAsk: ['حذف «{{name}}» نهائياً؟', 'Delete "{{name}}" for good?'],
+  deleteNote: ['هذه مسودة لم تُنشر من قبل، ولا يمكن استرجاعها بعد الحذف. إذا لم تكن متأكداً فاستخدم الأرشفة.', 'This draft was never published. Once deleted, it cannot be restored. If you are not sure, archive it.'], deleted: ['حُذفت المسودة.', 'The draft is deleted.'],
+  // The tour of the designer
+  tour: ['جولة سريعة', 'Quick tour'], tourStep: ['{{n}} من {{of}}', '{{n}} of {{of}}'], tourSkip: ['تخطي الجولة', 'Skip the tour'], tourNext: ['التالي', 'Next'], tourBack: ['السابق', 'Previous'], tourDone: ['ابدأ التصميم', 'Start designing'],
+  tourAgain: ['لفتح هذه الجولة من جديد اضغط علامة الاستفهام أسفل الصفحة.', 'To see this tour again, press the question mark under the page.'],
+  'tour.add': ['أضف عنصراً', 'Add an element'], 'tour.add.text': ['اسحب أي عنصر من هنا إلى الصفحة، أو اضغطه ليُضاف. الحقول الجاهزة تجدها في تبويب «البيانات».', 'Drag an element from here onto the page, or press it to add it. Ready fields are in the "Data" tab.'],
+  'tour.add.touch': ['اضغط هذا الزر لترى العناصر، ثم اضغط ما تريد إضافته. الحقول الجاهزة تجدها في تبويب «البيانات».', 'Press this button to see the elements, then press the one to add. Ready fields are in the "Data" tab.'],
+  'tour.edit': ['عدّله', 'Edit it'], 'tour.edit.text': ['اضغط أي عنصر في الصفحة لترى خصائصه هنا، مثل النص واللون وحجم الخط. وعندما لا تختار عنصراً ترى إعدادات الورق. تُحفظ تعديلاتك تلقائياً.', 'Press an element on the page to see its settings here, such as text, color and font size. With nothing chosen, you see the paper settings. Your changes are saved by themselves.'],
+  'tour.edit.touch': ['اضغط أي عنصر في الصفحة، ثم هذا الزر لترى خصائصه، مثل النص واللون وحجم الخط. تُحفظ تعديلاتك تلقائياً.', 'Press an element on the page, then this button to see its settings, such as text, color and font size. Your changes are saved by themselves.'],
+  'tour.publish': ['انشره', 'Publish it'], 'tour.publish.text': ['يبقى تصميمك مسودة حتى تضغط «نشر». يمكنك أن تراه قبلها كما سيُطبع من «معاينة PDF». وإذا عدّلته لاحقاً فانشره مرة أخرى.', 'Your design stays a draft until you press "Publish". Before that, "PDF preview" shows how it prints. If you change it later, publish it again.'],
+  'tour.use.invoice.title': ['استخدمه', 'Use it'], 'tour.use.invoice': ['بعد النشر نسألك إن كنت تريده لكل الفواتير. ويمكنك اختياره لاحقاً: ارجع من هنا إلى «تصاميمي» واضغط «استخدام».', 'After publishing, we ask whether to use it for all invoices. You can also choose it later: go back to "My designs" from here and press "Use".'],
+  'tour.use.report.title': ['شغّله', 'Run it'], 'tour.use.report': ['بعد النشر يظهر التقرير في صفحة «التقارير». ارجع من هنا وشغّله متى شئت.', 'After publishing, the report is on the "Reports" page. Go back from here and run it whenever you like.'],
+  'tour.use.general.title': ['يصل إلى المنشآت', 'Tenants get it'], 'tour.use.general': ['بعد النشر يظهر التصميم لكل المنشآت، وتستطيع كل منشأة أن تستخدمه أو تنسخه.', 'After publishing, all tenants see the design, and each can use it or copy it.'],
+  // After publishing
+  useAsk: ['هل تستخدم هذا التصميم لكل الفواتير؟', 'Use this design for all invoices?'], useInstead: ['سيحل محل «{{name}}» عند الطباعة على: {{paper}}.', 'It takes the place of "{{name}}" when printing on: {{paper}}.'], useFirst: ['سيُستخدم عند الطباعة على: {{paper}}.', 'It is used when printing on: {{paper}}.'],
+  useNote: ['الفواتير الصادرة لا تتغير، والفواتير التي اخترت لها تصميماً خاصاً تبقى عليه.', 'Issued invoices do not change, and invoices with a design of their own keep it.'], useYes: ['نعم، استخدمه', 'Yes, use it'], notNow: ['ليس الآن', 'Not now'],
+  // Earlier versions
+  versions: ['الإصدارات السابقة', 'Earlier versions'], versionsHint: ['اختر إصداراً لتراه، ثم ارجع إليه إن أردت. لا يتغير المنشور حتى تنشر من جديد.', 'Choose a version to see it, then go back to it if you like. What is published stays until you publish again.'],
+  versionNow: ['المنشور الآن', 'Published now'], versionBack: ['الرجوع إلى هذا الإصدار', 'Go back to this version'], versionDrop: ['تجاهل التعديلات غير المنشورة', 'Drop unpublished changes'], versionSame: ['هذا هو التصميم المفتوح الآن.', 'This is what is open now.'],
+  versionDone: ['فُتح الإصدار {{n}} كمسودة. انشره ليُستخدم، أو اضغط تراجع.', 'Version {{n}} is open as a draft. Publish it to use it, or press undo.'], versionDropped: ['عاد التصميم إلى الإصدار المنشور. للعودة إلى تعديلاتك اضغط تراجع.', 'The design is back at the published version. Press undo to get your changes back.'],
   copyEdit: ['نسخ وتعديل', 'Copy and edit'], run: ['تشغيل', 'Run'], defaultDesign: ['التصميم الافتراضي', 'Default design'],
   newer: ['يتوفر إصدار أحدث ({{n}})', 'A newer version ({{n}}) is available'], accept: ['التحديث إليه', 'Update to it'], chosen: ['سيُستخدم هذا التصميم من الآن.', 'This design will be used from now on.'],
   currentDesign: ['التصميم المستخدم', 'Design in use'],
@@ -92,6 +113,7 @@ const S = {
   'section.header': ['رأس الصفحة (يتكرر)', 'Page header (repeats)'], 'section.body': ['المحتوى', 'Body'], 'section.footer': ['تذييل الصفحة (يتكرر)', 'Page footer (repeats)'],
   dropHere: ['اسحب عنصراً إلى هنا', 'Drag a block here'], sampleData: ['بيانات تجريبية', 'Sample data'], data: ['البيانات', 'Data'],
   addHint: ['اسحب العنصر إلى الصفحة، أو اضغطه لإضافته بعد العنصر المحدد.', 'Drag a block to the page, or click it to add it after the selected block.'],
+  'group.basic': ['أساسية', 'Basic'], 'group.data': ['جداول ورسوم', 'Tables and charts'], 'group.codes': ['توقيع وأكواد', 'Signature and codes'], 'group.layout': ['تنسيق الصفحة', 'Layout'],
   'block.text': ['نص', 'Text'], 'block.field': ['حقل', 'Field'], 'block.image': ['صورة أو شعار', 'Image or logo'], 'block.table': ['جدول', 'Table'], 'block.totals': ['ملخص مبالغ', 'Totals'],
   'block.columns': ['أعمدة', 'Columns'], 'block.free': ['مساحة حرة', 'Free area'], 'block.chart': ['رسم بياني', 'Chart'], 'block.kpi': ['بطاقة مؤشر', 'KPI card'], 'block.pivot': ['جدول محوري', 'Pivot table'],
   'block.line': ['خط فاصل', 'Line'], 'block.spacer': ['مسافة', 'Spacer'], 'block.qr': ['رمز QR', 'QR code'], 'block.barcode': ['باركود', 'Barcode'], 'block.shape': ['شكل', 'Shape'], 'block.signature': ['توقيع أو ختم', 'Signature or stamp'], 'block.pen': ['خانات تُكتب بالقلم', 'Lines to fill by pen'], 'block.pageBreak': ['صفحة جديدة', 'Page break'],
@@ -173,3 +195,4 @@ export const t = (key: Key, values?: Record<string, string | number>): string =>
 export const uiLang = (): 'ar' | 'en' => (i18n.language === 'en' ? 'en' : 'ar')
 export const nameOf = (x: { nameAr: string; nameEn: string }) => (uiLang() === 'en' ? x.nameEn : x.nameAr)
 export const fieldLabel = (x: { labelAr: string; labelEn: string }) => (uiLang() === 'en' ? x.labelEn : x.labelAr)
+export const when = (iso: string) => new Intl.DateTimeFormat(uiLang() === 'ar' ? 'ar-u-nu-latn-ca-gregory' : 'en-GB', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(iso))
