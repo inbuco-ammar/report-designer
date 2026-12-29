@@ -40,6 +40,8 @@ export type TableLook = {
 export type ShapeBlock = Base & { type: 'shape'; shape: 'rect' | 'ellipse' | 'vline'; heightMm: number; fill?: string; line?: string; lineMm?: number; lineStyle?: 'solid' | 'dashed' | 'dotted'; radiusMm?: number }
 /** A place to sign or stamp by hand, or a picture of the signature or stamp. */
 export type SignatureBlock = Base & { type: 'signature'; shape: 'line' | 'circle' | 'box'; label: Label; heightMm: number; dataUrl?: string }
+/** Labels with an empty line after each one, to be filled in with a pen on the printed page. */
+export type PenBlock = Base & { type: 'pen'; items: { label: Label }[]; perRow: number; rowMm: number; lineStyle?: 'solid' | 'dashed' | 'dotted' }
 export type FreeItem = { x: number; y: number; w: number; h: number; block: Block }
 
 export type Block =
@@ -59,6 +61,7 @@ export type Block =
   | (Base & { type: 'barcode'; path: string; kind: BarcodeKind; heightMm: number; barMm: number; showValue?: boolean })
   | ShapeBlock
   | SignatureBlock
+  | PenBlock
   | (Base & { type: 'pageBreak' })
 
 export type BlockType = Block['type']

@@ -1,6 +1,6 @@
 import { useDraggable } from '@dnd-kit/core'
 import { useQuery } from '@tanstack/react-query'
-import { CircleHelp, Database, FunctionSquare, Lock, Pencil, PencilLine, Plus, SlidersHorizontal, Trash2, X } from 'lucide-react'
+import { Database, FunctionSquare, Lock, Pencil, Plus, SlidersHorizontal, Trash2, X } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 import { errorText, type DesignsApi } from '../api'
 import type { Row as DataRow } from '../data'
@@ -9,10 +9,8 @@ import { format } from '../format'
 import {
   columnType, emptyDesign, formatOf, isNumeric, type Calculated, type Dataset, type DatasetAgg, type DateStep, type Design, type Field, type FilterOp, type Param, type ReportSource,
 } from '../model'
-import { isOwn } from '../ownFields'
 import { fieldLabel, nameOf, t, uiLang, type Key } from '../strings'
 import { Button, Check, IconButton, Input, LabelInput, Modal, NumberInput, Row, Select, toast } from '../ui'
-import { FieldGuide, NewOwnField, useOwnFields, useRemoveOwnField } from './OwnFields'
 import { isReport } from './Properties'
 import { useMedia } from './view'
 import { useDesigner } from './store'
@@ -37,12 +35,8 @@ export function DataPanel({ api, designId, fields, sources, onAdd }: { api: Desi
   const copy = useDesigner((s) => s.mode === 'copy')
   const fixed = copy ? lockedData(design) : new Set<string>()
   const lists = fields.filter((f) => f.type === 'list')
-  const single = fields.filter((f) => f.type !== 'list' && !isOwn(f))
-  // Only a tenant's documents have values that somebody types in.
-  const withOwn = api.surface === 'tenant' && !report
-  const own = useOwnFields(withOwn)
-  const removeOwn = useRemoveOwnField()
-  const [dialog, setDialog] = useState<'new' | 'guide' | null>(null)
+  // Fields that a tenant once added itself still print where a design has them, but are no longer offered.
+  const single = fields.filter((f) => f.type !== 'list' && !f.path.startsWith('custom.'))
 
   const addDataset = () => {
     const source = sources[0]
@@ -87,32 +81,11 @@ export function DataPanel({ api, designId, fields, sources, onAdd }: { api: Desi
           }} />
         ))}
       </Part>
-      {withOwn && (
-        <Part title={t('ownFields')} icon={<PencilLine size={14} className="text-warn" />} action={<><IconButton label={t('guideTitle')} onClick={() => setDialog('guide')}><CircleHelp size={16} /></IconButton><IconButton label={t('ownNew')} onClick={() => setDialog('new')}><Plus size={16} /></IconButton></>}>
-          <p className="text-xs text-muted">{t('ownHint')}</p>
-          {fields.filter(isOwn).map((f) => {
-            const saved = own.data?.find((x) => x.documentType === design.documentType && `custom.${x.code}` === f.path)
-            return (
-              <div key={f.path} className="flex items-center gap-1">
-                <div className="min-w-0 flex-1"><FieldChip field={f} onAdd={onAdd} own /></div>
-                {saved && <IconButton label={`${t('remove')}: ${fieldLabel(f)}`} disabled={removeOwn.isPending} onClick={() => {
-                  if (uses(design, f.path)) return toast(t('removeUsed'), true)
-                  if (window.confirm(t('ownRemove', { name: fieldLabel(f) }))) removeOwn.mutate(saved.id)
-                }}><Trash2 size={14} /></IconButton>}
-              </div>
-            )
-          })}
-          <Button look="dashed" onClick={() => setDialog('new')}><Plus size={14} />{t('ownNew')}</Button>
-        </Part>
-      )}
-      <Part title={t(withOwn ? 'systemFields' : 'fields')} icon={withOwn && <Database size={14} className="text-brand" />}>
-        {withOwn && <p className="text-xs text-muted">{t('systemHint')}</p>}
+      <Part title={t('fields')}>
         {lists.map((f) => <FieldChip key={f.path} field={f} onAdd={onAdd} strong />)}
         {single.map((f) => <FieldChip key={f.path} field={f} onAdd={onAdd} />)}
       </Part>
 
-      {dialog === 'guide' && <FieldGuide onClose={() => setDialog(null)} onNew={() => setDialog('new')} />}
-      {dialog === 'new' && <NewOwnField documentType={design.documentType} fields={fields} taken={(own.data ?? []).map((x) => x.code)} onClose={() => setDialog(null)} onAdd={onAdd} />}
       {dataset && <DatasetEditor api={api} designId={designId} initial={dataset} sources={sources} onClose={() => setDataset(null)} />}
       {param && <ParamEditor initial={param === 'new' ? null : param} onClose={() => setParam(null)} />}
       {calc && <CalculatedEditor initial={calc === 'new' ? null : calc} lists={lists} onClose={() => setCalc(null)} />}
@@ -127,11 +100,11 @@ const Item = ({ name, locked, onEdit, onRemove }: { name: string; locked: boolea
   <div className="flex items-center rounded-lg border border-line ps-2.5 text-sm"><span className="min-w-0 flex-1 truncate">{name}</span>{locked ? <span className="p-1.5 text-muted" title={t('lockedHint')}><Lock size={14} aria-label={t('locked')} /></span> : <><IconButton label={`${t('edit')}: ${name}`} onClick={onEdit}><Pencil size={14} /></IconButton><IconButton label={`${t('remove')}: ${name}`} onClick={onRemove}><Trash2 size={14} /></IconButton></>}</div>
 )
 
-function FieldChip({ field, strong, own, onAdd }: { field: Field; strong?: boolean; own?: boolean; onAdd: (f: Field) => void }) {
+function FieldChip({ field, strong, onAdd }: { field: Field; strong?: boolean; onAdd: (f: Field) => void }) {
   // On a phone the panel hides the page, and a finger here scrolls the list.
   const phone = useMedia('(max-width: 767px)')
   const { setNodeRef, listeners, attributes } = useDraggable({ id: `field:${field.path}`, data: { field }, disabled: phone })
-  return <button type="button" ref={setNodeRef} {...attributes} {...listeners} onClick={() => onAdd(field)} className={`block w-full ${phone ? '' : 'touch-none'} truncate rounded-lg border px-2.5 py-1.5 text-start text-sm hover:border-brand ${own ? 'border-warn/40 bg-warn/10' : 'border-line'} ${strong ? 'bg-brand/10 font-medium' : ''}`}>{fieldLabel(field)}</button>
+  return <button type="button" ref={setNodeRef} {...attributes} {...listeners} onClick={() => onAdd(field)} className={`block w-full ${phone ? '' : 'touch-none'} truncate rounded-lg border border-line px-2.5 py-1.5 text-start text-sm hover:border-brand ${strong ? 'bg-brand/10 font-medium' : ''}`}>{fieldLabel(field)}</button>
 }
 
 const AGGS: DatasetAgg[] = ['NONE', 'SUM', 'AVG', 'MIN', 'MAX', 'COUNT', 'COUNT_DISTINCT']

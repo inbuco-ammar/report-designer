@@ -29,6 +29,11 @@
 .pd-sign-place { display: inline-flex; align-items: center; justify-content: center; max-width: 100%; border: 1px dashed var(--pd-shape); color: #667085; }
 .pd-sign-circle { border-radius: 50%; }
 .pd-sign-box { width: 100%; }
+.pd-pen { break-inside: avoid; }
+.pd-pen-rows { display: grid; column-gap: 6mm; }
+.pd-pen-item { display: flex; align-items: flex-end; gap: 1.5mm; }
+.pd-pen-item > span { flex: 0 1 auto; max-width: 65%; }
+.pd-pen-item > i { flex: 1; min-width: 12mm; margin-bottom: 1.2mm; border-bottom: 0.3mm solid #667085; }
 .pd-placeholder { display: inline-flex; align-items: center; justify-content: center; min-width: 25mm; border: 1px dashed #98a2b3; color: #667085; font-size: 9pt; line-height: 1.4; }
 .pd-line hr { border: 0; border-top: 1px solid; margin: 2mm 0; }
 

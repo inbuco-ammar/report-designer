@@ -32,6 +32,7 @@ export function createBlock(type: BlockType, fields: Field[], listPath?: string)
     case 'barcode': return { id, type, path: (single.find((f) => f.type === 'text' && /\.number$/i.test(f.path)) ?? single[0]).path, kind: 'code128', heightMm: 12, barMm: 0.25, showValue: true }
     case 'shape': return { id, type, shape: 'rect', heightMm: 20 }
     case 'signature': return { id, type, shape: 'line', label: { ar: 'التوقيع', en: 'Signature' }, heightMm: 15 }
+    case 'pen': return { id, type, items: [{ label: { ar: 'الاسم', en: 'Name' } }, { label: { ar: 'التوقيع', en: 'Signature' } }, { label: { ar: 'التاريخ', en: 'Date' } }], perRow: 3, rowMm: 12, lineStyle: 'dotted' }
     case 'totals': {
       const rows = single.filter((f) => f.type === 'currency')
       return { id, type, rows: (rows.length ? rows : single.slice(0, 2)).map((f, i, all) => ({ path: f.path, label: label(f), format: formatOf(f.type), strong: i === all.length - 1 })) }

@@ -40,6 +40,7 @@ public class ElementTests(Host host) : IClassFixture<Host>
     [InlineData("""{ "id": "x", "type": "shape", "shape": "rect", "heightMm": 20 }""")]
     [InlineData("""{ "id": "x", "type": "shape", "shape": "ellipse", "heightMm": 20, "line": "none", "fill": "brand" }""")]
     [InlineData("""{ "id": "x", "type": "signature", "shape": "circle", "heightMm": 30, "label": { "ar": "ختم", "en": "Stamp" }, "dataUrl": "data:image/png;base64,AAAA" }""")]
+    [InlineData("""{ "id": "x", "type": "pen", "perRow": 3, "rowMm": 10, "lineStyle": "dotted", "items": [{ "label": { "ar": "الاسم", "en": "Name" } }, { "label": { "ar": "", "en": "" } }] }""")]
     public void New_elements_are_accepted(string block) => Assert.Empty(Check(block));
 
     [Theory]
@@ -50,6 +51,9 @@ public class ElementTests(Host host) : IClassFixture<Host>
     [InlineData("""{ "id": "x", "type": "shape", "shape": "rect", "heightMm": 900 }""")]
     [InlineData("""{ "id": "x", "type": "signature", "shape": "line", "heightMm": 20, "label": { "ar": "", "en": "" }, "dataUrl": "https://example.com/a.png" }""")]
     [InlineData("""{ "id": "x", "type": "table", "path": "a.rows", "columns": [{ "path": "x", "label": { "ar": "", "en": "" }, "weight": 1, "format": "words" }] }""")]
+    [InlineData("""{ "id": "x", "type": "pen", "perRow": 3, "rowMm": 10, "items": [] }""")]
+    [InlineData("""{ "id": "x", "type": "pen", "perRow": 9, "rowMm": 10, "items": [{ "label": { "ar": "الاسم", "en": "Name" } }] }""")]
+    [InlineData("""{ "id": "x", "type": "pen", "perRow": 1, "rowMm": 10, "items": ["x"] }""")]
     public void Wrong_settings_are_refused(string block) => Assert.Single(Check(block));
 
     [Fact]

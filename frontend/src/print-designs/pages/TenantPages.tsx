@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Copy, Eye, FileCheck2, FileDown, FileSpreadsheet, Lock, Play, Plus, SquarePen } from 'lucide-react'
+import { Copy, Eye, FileCheck2, FileDown, FileSpreadsheet, Lock, Play, Plus } from 'lucide-react'
 import { useState } from 'react'
 import { useNavigate, useParams } from 'react-router'
 import { designsApi, errorText, EXCEL_ROWS, tenantApi, type Choice, type DocumentRow, type GalleryItem, type ParamValues } from '../api'
@@ -11,8 +11,8 @@ import { ScreenPage } from '../renderer/Renderer'
 import { FitPage } from './FitPage'
 import { PrintModes } from './PrintModes'
 import { ReportWizard } from './ReportWizard'
-import { fieldLabel, nameOf, t, uiLang, type Key } from '../strings'
-import { Badge, Button, Card, IconButton, Input, Modal, PageHead, PdfModal, Row, saveFile, Select, toast } from '../ui'
+import { nameOf, t, uiLang, type Key } from '../strings'
+import { Badge, Button, Card, IconButton, Input, PageHead, PdfModal, Row, saveFile, Select, toast } from '../ui'
 
 const api = designsApi('tenant')
 const fail = (e: unknown) => toast(errorText(e), true)
@@ -140,11 +140,9 @@ const TYPE = 'SALES_INVOICE'
 export function DocumentsPage() {
   const queries = useQueryClient()
   const rows = useQuery({ queryKey: ['documents', TYPE], queryFn: () => tenantApi.documents(TYPE) })
-  const custom = useQuery({ queryKey: ['custom-fields'], queryFn: tenantApi.customFields })
   const { choices, mode, setMode } = usePrintMode()
   const options = useDesignOptions(choices.find((c) => (mode ? c.paper === mode : c.isMain)))
   const [show, setShow] = useState<DocumentRow | null>(null)
-  const [extra, setExtra] = useState<DocumentRow | null>(null)
   const issue = useMutation({ mutationFn: (id: number) => tenantApi.issue(TYPE, id), onError: fail, onSettled: () => queries.invalidateQueries({ queryKey: ['documents'] }) })
   return (
     <>
@@ -171,7 +169,6 @@ export function DocumentsPage() {
                   <td className="px-3 tabular-nums">{format(d.total, 'currency', uiLang(), d.currency)}</td>
                   <td className="px-3 py-1.5">{r.issuedAt ? <><Badge tone="good">{t('issued')}</Badge>{r.design && <span className="ms-2 text-muted">{nameOf(r.design)} · {r.design.version}</span>}</> : <DesignSelect row={r} options={options} />}</td>
                   <td className="px-3"><div className="flex justify-end gap-1">
-                    {!r.issuedAt && !!custom.data?.length && <IconButton label={`${t('extraData')}: ${d.number}`} onClick={() => setExtra(r)}><SquarePen size={16} /></IconButton>}
                     {!r.issuedAt && <IconButton label={`${t('issue')}: ${d.number}`} disabled={issue.isPending} onClick={() => issue.mutate(d.id)}><FileCheck2 size={16} /></IconButton>}
                     <IconButton label={`PDF: ${d.number}`} onClick={() => setShow(r)}><Eye size={16} /></IconButton>
                   </div></td>
@@ -182,7 +179,6 @@ export function DocumentsPage() {
         </table>
       </Card>
       {show && <PdfModal name={show.document.number} onClose={() => setShow(null)} onError={(e) => { setShow(null); fail(e) }} load={() => tenantApi.documentPdf(TYPE, show.document.id, mode)} />}
-      {extra && <ExtraData row={extra} onClose={() => setExtra(null)} />}
     </>
   )
 }
@@ -236,20 +232,5 @@ function DesignSelect({ row, options }: { row: DocumentRow; options: ReturnType<
       {group(t('myDesigns'), options.own)}
       {group(t('generalDesigns'), options.general)}
     </Select>
-  )
-}
-
-function ExtraData({ row, onClose }: { row: DocumentRow; onClose: () => void }) {
-  const fields = useQuery({ queryKey: ['custom-fields'], queryFn: tenantApi.customFields })
-  const data = useQuery({ queryKey: ['document-data', TYPE, row.document.id], queryFn: () => tenantApi.documentData(TYPE, row.document.id), gcTime: 0, staleTime: 0 })
-  const [draft, setDraft] = useState<Record<string, string>>({})
-  const queries = useQueryClient()
-  const save = useMutation({ mutationFn: () => tenantApi.saveValues(TYPE, row.document.id, draft), onError: fail, onSuccess: () => { void queries.invalidateQueries({ queryKey: ['document-data'] }); onClose() } })
-  const saved = (data.data?.custom ?? {}) as Record<string, unknown>
-  return (
-    <Modal title={`${t('extraData')}: ${row.document.number}`} onClose={onClose} footer={<><Button onClick={onClose}>{t('cancel')}</Button><Button look="main" disabled={save.isPending || !data.data} onClick={() => save.mutate()}>{t('save')}</Button></>}>
-      <p className="mb-4 text-sm text-muted">{t('extraDataHint')}</p>
-      <div className="space-y-4">{fields.data?.map((f) => <Row key={f.id} label={fieldLabel(f)}><Input maxLength={500} step="any" type={f.dataType === 'DATE' ? 'date' : f.dataType === 'NUMBER' ? 'number' : 'text'} value={draft[f.code] ?? String(saved[f.code] ?? '')} onChange={(e) => setDraft({ ...draft, [f.code]: e.target.value })} /></Row>)}</div>
-    </Modal>
   )
 }

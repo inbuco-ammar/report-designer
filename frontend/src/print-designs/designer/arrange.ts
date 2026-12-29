@@ -25,7 +25,7 @@ export function bounds(boxes: Box[]): Box {
 
 /** The size of a block that is new in a free area. */
 export function firstBox(type: BlockType, area: Area): Box {
-  const [w, h] = ['table', 'chart', 'pivot'].includes(type) ? [90, 40] : type === 'signature' ? [50, 22] : type === 'barcode' ? [50, 18] : type === 'shape' ? [50, 20] : [50, 10]
+  const [w, h] = ['table', 'chart', 'pivot'].includes(type) ? [90, 40] : type === 'signature' ? [50, 22] : type === 'pen' ? [180, 12] : type === 'barcode' ? [50, 18] : type === 'shape' ? [50, 20] : [50, 10]
   return { x: 0, y: 0, w: Math.min(w, Math.floor(area.w)), h: Math.min(h, area.h) }
 }
 

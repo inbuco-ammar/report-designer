@@ -1,7 +1,7 @@
 import { DndContext, DragOverlay, PointerSensor, pointerWithin, useDraggable, useSensor, useSensors, type CollisionDetection, type DragEndEvent } from '@dnd-kit/core'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import {
-  AreaChart, ArrowLeft, ArrowRight, Barcode, CircleCheck, Columns3, Eye, Gauge, Grid3x3, Image, LayoutGrid, List, Magnet, Minus, MoveVertical, PanelLeftClose, PanelRightClose, QrCode, Redo2, Rocket, Ruler, Scan, Settings2, Shapes, Signature, SquareSplitVertical, Table2, TextCursorInput, TriangleAlert, Type, Undo2, X,
+  AreaChart, ArrowLeft, ArrowRight, Barcode, CircleCheck, Columns3, Eye, Gauge, Grid3x3, Image, LayoutGrid, List, Magnet, Minus, MoveVertical, PanelLeftClose, PanelRightClose, PenLine, QrCode, Redo2, Rocket, Ruler, Scan, Settings2, Shapes, Signature, SquareSplitVertical, Table2, TextCursorInput, TriangleAlert, Type, Undo2, X,
   type LucideIcon,
 } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
@@ -25,7 +25,7 @@ import { useMedia, useView } from './view'
 
 const PALETTE: [BlockType, LucideIcon][] = [
   ['text', Type], ['field', TextCursorInput], ['table', Table2], ['pivot', Grid3x3], ['chart', AreaChart], ['kpi', Gauge], ['totals', List], ['image', Image],
-  ['columns', Columns3], ['free', Scan], ['qr', QrCode], ['barcode', Barcode], ['signature', Signature], ['shape', Shapes], ['line', Minus], ['spacer', MoveVertical], ['pageBreak', SquareSplitVertical],
+  ['columns', Columns3], ['free', Scan], ['qr', QrCode], ['barcode', Barcode], ['signature', Signature], ['pen', PenLine], ['shape', Shapes], ['line', Minus], ['spacer', MoveVertical], ['pageBreak', SquareSplitVertical],
 ]
 const ICONS = new Map(PALETTE)
 

@@ -197,6 +197,20 @@ function Signature({ block }: { block: BlockOf<'signature'> }) {
   return <div className={`pd-sign-place pd-sign-${block.shape}`} style={block.shape === 'circle' ? { ...size, width: size.height } : size}><span>{label}</span></div>
 }
 
+function Pen({ block }: { block: BlockOf<'pen'> }) {
+  const { design, lang } = useContext(RenderContext)
+  // A receipt has no room for two beside each other.
+  const perRow = pageSize(design.page)[1] ? block.perRow : 1
+  return (
+    <div className="pd-pen-rows" style={{ gridTemplateColumns: `repeat(${perRow}, minmax(0, 1fr))` }}>
+      {block.items.map((item, i) => {
+        const name = pick(item.label, lang).trim()
+        return <div key={i} className="pd-pen-item" style={{ minHeight: `${block.rowMm}mm` }}>{name && <span>{name}:</span>}<i style={{ borderBottomStyle: block.lineStyle ?? 'solid' }} /></div>
+      })}
+    </div>
+  )
+}
+
 function Content({ block }: { block: Block }): ReactNode {
   const ctx = useContext(RenderContext)
   const { data, one, currency, edit, primary } = ctx
@@ -255,6 +269,7 @@ function Content({ block }: { block: Block }): ReactNode {
     case 'barcode': return <Barcode block={block} />
     case 'shape': return <Shape block={block} />
     case 'signature': return <Signature block={block} />
+    case 'pen': return <Pen block={block} />
     case 'pageBreak': return edit ? <div className="pd-break-mark">{one === 'ar' ? 'صفحة جديدة' : 'New page'}</div> : null
   }
 }

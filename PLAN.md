@@ -65,11 +65,8 @@ Looked at the public trial of Stimulsoft's designer on 28 December 2026, for ide
   - Checked: 38 files opened in Excel 16 without repair and with the same totals after recalculation. Not opened in LibreOffice or Google Sheets.
   - No database change.
 
-- [x] **Fields filled in by hand, inside the designer.** Done on 28 December 2026.
-  - The separate "Custom fields" page is gone. In a tenant's invoice design, the Data tab has two parts: "Fields you fill in" (add, place, delete) and "System fields".
-  - The question mark opens a guide with a small invoice: system field, field filled in by hand, or fixed text (`OwnFields.tsx`).
-  - A new field needs a name only. The code is made automatically. If the name matches a system field, the dialog offers that field instead (`ownFields.ts`).
-  - Not shown to the platform admin or in reports. Values are still typed on the invoices page, with the pencil.
+- [x] **Lines to fill in with a pen.** Done on 29 December 2026. New element `pen`: up to 12 labels ("Name", "Signature", "Date"), each with an empty line after it, for writing on the printed page. Up to four side by side on a sheet, always one below the other on a receipt.
+- [x] **Fields typed in for each invoice: taken off the screens.** The owner does not need them (29 December 2026). The page, the part in the Data tab and the pencil on the invoices page are gone. The server still has the tables and `/custom-fields`, so older designs that use such a field keep working. Remove them in the merge if nobody uses them.
 
 ## 1. Decisions
 
@@ -88,11 +85,11 @@ Looked at the public trial of Stimulsoft's designer on 28 December 2026, for ide
 | Tenant | Choose a design for sheets and for each receipt printer (80 and 58 mm) |
 | Tenant | Choose another design for a single invoice |
 | Tenant | Start a report step by step, and run reports on its own data, on screen, as PDF or as an Excel file |
-| Tenant | Add its own fields to invoices from the designer, and issue an invoice so that its PDF never changes |
+| Tenant | Issue an invoice so that its PDF never changes |
 
 **Designer.** Drag and drop, free placement in millimetres with rulers and snapping, several elements at once, copy and paste, a checker before publishing, undo and redo, autosave, zoom, PDF preview, Arabic and English, light and dark.
 
-**Blocks.** Text (with fields in it), field, barcode, signature or stamp, shape, table (grouping up to three levels, subtotals, colours by value), pivot table, chart (column, horizontal bar, stacked, line, area, pie, donut), KPI card, totals, image or logo, columns, free area, QR code, line, space, page break. Any block can have a condition for when it appears.
+**Blocks.** Text (with fields in it), field, barcode, signature or stamp, lines to fill in with a pen, shape, table (grouping up to three levels, subtotals, colours by value), pivot table, chart (column, horizontal bar, stacked, line, area, pie, donut), KPI card, totals, image or logo, columns, free area, QR code, line, space, page break. Any block can have a condition for when it appears.
 
 **Report data.** Several datasets in one report, each with columns, summaries, filters, sorting and a row limit. Parameters asked for at run time. Calculated fields with a small formula language.
 
@@ -115,8 +112,8 @@ Looked at the public trial of Stimulsoft's designer on 28 December 2026, for ide
 1. Editing a published design creates a draft. Published versions never change.
 2. A tenant stays on the version it chose. A newer general version waits until the tenant accepts it.
 3. A tenant's own design in use follows its latest published version.
-4. An issued invoice keeps its PDF and its data. Its extra fields can no longer be edited.
-5. A design in use cannot be archived by its tenant, and a custom field in use cannot be deleted.
+4. An issued invoice keeps its PDF and its data.
+5. A design in use cannot be archived by its tenant.
 6. Two people editing the same design cannot overwrite each other.
 7. Hiding a field stops new use only. A locked part of a general design stays the same in its copies.
 8. Invoice totals and tax come from the invoice. A design only displays them.

@@ -22,6 +22,7 @@ export function describe(b: Block, design: Design, fields: Field[]): string {
     case 'kpi': return pick(b.label, lang).trim() || name(b.path)
     case 'table': case 'pivot': case 'qr': case 'barcode': return name(b.path)
     case 'signature': return pick(b.label, lang).trim()
+    case 'pen': return b.items.map((i) => pick(i.label, lang).trim()).filter(Boolean).join('، ')
     case 'shape': return t(`shape.${b.shape}`)
     default: return ''
   }

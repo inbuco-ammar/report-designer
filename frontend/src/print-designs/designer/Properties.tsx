@@ -345,6 +345,7 @@ function Editor({ block, fields, free }: { block: Block; fields: Field[]; free: 
     case 'barcode': return <BarcodeEditor block={block} fields={single} />
     case 'shape': return <ShapeEditor block={block} free={free} />
     case 'signature': return <SignatureEditor block={block} />
+    case 'pen': return <PenEditor block={block} />
     case 'line': case 'pageBreak': return null
   }
 }
@@ -508,6 +509,28 @@ function SignatureEditor({ block }: { block: BlockOf<'signature'> }) {
       <Row label={t('height')}><NumberInput value={block.heightMm} min={5} max={80} onChange={(n) => set((b) => { b.heightMm = n }, 'height')} /></Row>
       <PictureInput label={t('signPicture')} hint={t('signPictureHint')} onPick={(dataUrl) => set((b) => { b.dataUrl = dataUrl })} />
       {block.dataUrl && <Button look="ghost" onClick={() => set((b) => { delete b.dataUrl })}><X size={14} />{t('removePicture')}</Button>}
+    </>
+  )
+}
+
+function PenEditor({ block }: { block: BlockOf<'pen'> }) {
+  const set = useBlock(block)
+  const roll = useDesigner((s) => !pageSize(s.design.page)[1])
+  return (
+    <>
+      <p className="text-xs text-muted">{t('penHint')}</p>
+      {block.items.map((item, i) => (
+        <div key={i} className="flex gap-1">
+          <div className="min-w-0 flex-1"><LabelInput compact maxLength={200} value={item.label} onChange={(l) => set((b) => { b.items[i].label = l }, `l${i}`)} /></div>
+          <IconButton label={t('remove')} disabled={block.items.length === 1} onClick={() => set((b) => { b.items.splice(i, 1) })}><X size={14} /></IconButton>
+        </div>
+      ))}
+      {block.items.length < 12 && <Button look="dashed" onClick={() => set((b) => { b.items.push({ label: { ar: '', en: '' } }) })}><Plus size={14} />{t('penAdd')}</Button>}
+      <div className="grid grid-cols-2 gap-3">
+        {!roll && <Row label={t('penPerRow')}><Select value={block.perRow} onChange={(e) => set((b) => { b.perRow = Number(e.target.value) })}>{[1, 2, 3, 4].map((n) => <option key={n}>{n}</option>)}</Select></Row>}
+        <Row label={t('penRow')}><NumberInput value={block.rowMm} min={6} max={40} onChange={(n) => set((b) => { b.rowMm = n }, 'row')} /></Row>
+      </div>
+      <Row label={t('lineStyle')}><Select value={block.lineStyle ?? 'solid'} onChange={(e) => set((b) => { b.lineStyle = e.target.value as typeof b.lineStyle })}><Options prefix="lineStyle" list={['dotted', 'solid', 'dashed']} /></Select></Row>
     </>
   )
 }

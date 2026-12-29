@@ -310,6 +310,20 @@ public static partial class DesignValidator
                     Range(b, "heightMm", at, 5, 80);
                     if (b.TryGetProperty("dataUrl", out _)) Picture(b, at);
                     break;
+                case "pen":
+                    Range(b, "perRow", at, 1, 4);
+                    Range(b, "rowMm", at, 6, 40);
+                    OptionalOneOf(b, "lineStyle", at, ["solid", "dashed", "dotted"]);
+                    if (!b.TryGetProperty("items", out var items) || items.ValueKind != JsonValueKind.Array || items.GetArrayLength() is < 1 or > 12)
+                    { Error(at, "needs 1 to 12 lines"); break; }
+                    var n = 0;
+                    foreach (var item in items.EnumerateArray())
+                    {
+                        var here = $"{at}.items[{n++}]";
+                        if (item.ValueKind != JsonValueKind.Object) Error(here, "must be an object");
+                        else Label(item, "label", here, 200);
+                    }
+                    break;
                 case "line": break;
                 case "pageBreak":
                     if (nested || !at.StartsWith("body", StringComparison.Ordinal)) Error(at, "a page break belongs directly in the body");
