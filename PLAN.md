@@ -3,6 +3,27 @@
 Status: the **working example is built and runs on this machine**. The next stage is the merge into the main project.
 How to run it: see [README.md](README.md).
 
+## أين توقفنا (29 ديسمبر 2026)
+
+**المصمم مكتمل كمثال يعمل، ولم يبدأ الدمج ولا الربط مع هيئة الزكاة.**
+
+| المرحلة | الحالة |
+|---|---|
+| 1. المصمم الأساسي (تصميم، نشر، استخدام، إصدار، PDF) | تم |
+| 2. خيارات العرض الشامل، وتحكم مدير المنصة | تم |
+| 3. الأفكار من المصممات الأخرى (المجموعات 1 و2 و3) | تم |
+| 4. تسهيل الاستخدام (المجموعة A، سبع نقاط) | تم. آخر ما بُني: الجولة القصيرة |
+| 5. تجهيز القالب لهيئة الزكاة (المجموعة C، قسم «شروط القالب») | **توقفنا هنا.** الشروط مكتوبة، ولم يُبنَ منها شيء |
+| 6. الدمج مع المشروع الأساسي (القسم 5) | لم يبدأ، ويحتاج كود المشروع |
+| 7. ميزات العمل اليومي (المجموعة B) | لم تبدأ، وأغلبها بعد الدمج |
+
+**ننتظر من صاحب المشروع:**
+
+- [ ] الموافقة على بدء المرحلة 5. لا تحتاج كود المشروع الأساسي ولا موعد الهيئة.
+- [ ] مجلد كود المشروع الأساسي، للدمج.
+- [ ] تأكيد موعد الربط لكل منشأة، وقائمة البيانات الإلزامية، من المسؤول عن الربط أو المستشار الضريبي.
+- [ ] هل يطبع النظام الحالي رمز QR الخاص بالمرحلة الأولى؟
+
 ## Next work: display options
 
 Agreed on 27 December 2026, to start on 28 December 2026, before the merge. All items are done. Next is "Later work" below, and the merge.
@@ -113,15 +134,41 @@ What the link needs, from search summaries of ZATCA's 2022 and 2023 guidelines. 
 - [ ] A queue with retries, a status for each invoice, and a screen for refused ones.
 - [ ] Test on ZATCA's sandbox and simulation before the real portal.
 
-What changes in the designer:
+**من يعمل ماذا:** الشهادات وملف XML والتوقيع والإرسال للهيئة تخص فريق المشروع الأساسي (قاله صاحب المشروع في 29 ديسمبر 2026). المصمم مسؤول عن القالب فقط.
+
+#### شروط القالب
+
+الشروط على **ما يُكتب** في الفاتورة، لا على شكلها. القائمة من معرفة عامة، ولم تُراجع مع نص الهيئة الحالي، فتُؤكد قبل البناء.
+
+| يجب أن يظهر | فاتورة ضريبية (شركات) | مبسطة (أفراد) |
+|---|---|---|
+| العنوان | «فاتورة ضريبية» | «فاتورة ضريبية مبسطة» |
+| اسم المنشأة ورقمها الضريبي | نعم | نعم |
+| عنوان المنشأة | نعم | يُؤكد |
+| رقم الفاتورة وتاريخها | نعم | نعم |
+| اسم العميل وعنوانه، ورقمه الضريبي إن كان مسجلاً | نعم | لا |
+| الأصناف وأسعارها | نعم | نعم |
+| مبلغ الضريبة، والإجمالي شامل الضريبة | نعم | نعم |
+| رمز QR الرسمي، ويُقرأ بالجوال | نعم | نعم |
+| النص بالعربية، والإنجليزية بجانبها اختيارية | نعم | نعم |
+
+- **حر في التصميم:** الألوان والخطوط والشعار وشكل الجدول وترتيب العناصر وحجم الورق والتوقيع والختم والملاحظات.
+- **تنطبق على:** الفواتير الضريبية والإشعارات الدائنة والمدينة. لا تنطبق على عروض الأسعار وسندات القبض والتقارير.
+- **الوضع الآن:** لا شيء يمنع حذف الرقم الضريبي أو رمز QR من القالب. قفل المدير يحمي النسخ من القوالب العامة فقط، ومن يبدأ من الصفر لا يجد تنبيهاً.
+- **ما يحتاجه القالب من فريق الربط لكل فاتورة:** قيمة رمز QR كنص جاهز، ونوع الفاتورة (ضريبية أو مبسطة أو إشعار)، وحالتها (معتمدة أم لا).
+
+What changes in the designer (stage 5, proposed on 29 December 2026, waits for the owner's yes):
 
 - [ ] A field for the official QR value. The designer only prints it.
+- [ ] A check before publishing that names what is missing, such as "This design has no tax number". For tax invoices and notes only. To decide: only warn, or refuse to publish.
+- [ ] The size of the QR code. The official one holds more, so 25 mm may be too small, above all on receipt paper. Decide with a test print and a phone.
+- [ ] Separate designs for tax invoice, simplified invoice and notes. Now there is one type, the sales invoice.
 - [ ] "Issue" waits for the clearance of a tax invoice, because an issued file never changes.
 - [ ] PDF/A-3 with the XML inside, if invoices are to be sent as PDF. Not built, and Chrome does not make it by itself.
 
 **To decide:** build the link, or use an approved provider's API. A provider is quicker when the date is close.
 
-Recommended order: confirm the ZATCA date first. If it is close, group C goes before everything else. Otherwise group A, then the merge, then groups B and C on the real tables.
+Recommended order: confirm the ZATCA date first. If it is close, group C goes before everything else. Otherwise the template part of group C, then the merge, then group B and the link on the real tables.
 
 ## 1. Decisions
 
